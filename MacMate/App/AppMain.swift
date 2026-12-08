@@ -58,6 +58,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationDidChangeScreenParameters(_ notification: Notification) {
+        SmoothScrollEngine.shared.stopMotion()
+    }
+
     /// Cửa sổ xem trước UI khi đặt `MACMATE_PREVIEW=1` (dùng để chụp/kiểm tra layout).
     /// `MACMATE_PREVIEW_OUT=/path.png` render thẳng ra PNG (không cần quyền chụp màn hình).
     private func showPreviewWindow() {

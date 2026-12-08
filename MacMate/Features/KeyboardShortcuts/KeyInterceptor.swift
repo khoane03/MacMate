@@ -4,16 +4,10 @@ import AppKit
 import ApplicationServices
 import Combine
 
-// MARK: - Mouse Chord State Tracking (Session-safe)
-private let mouseChordWindow: TimeInterval = 0.12
-private let replayedMouseEventTag: Int64 = 0x4D4D4348
-private var pendingMouseDown: (type: CGEventType, event: CGEvent, time: TimeInterval)?
-private var mouseChordGeneration = 0
-private var isLeftMouseDown = false
-private var isRightMouseDown = false
-private var chordTriggered = false
-private var didLogScrollEvent = false
-private var didLogMouseEvent = false
+// MARK: - Mouse Chord State Tracking
+private let mouseChordWindow: CGEventTimestamp = 120_000_000 // 120 ms in nanoseconds
+private var firstMouseDown: [UInt64: (type: CGEventType, time: CGEventTimestamp)] = [:]
+private var suppressedMouseDown: [UInt64: CGEventType] = [:]
 
 // Fast lock-free flags for eventTapCallback
 public var gIsMouseChordEnabled: Bool = true
@@ -55,18 +49,6 @@ private func triggerMissionControl() {
     }
 }
 
-private func replayMouseEvent(_ event: CGEvent) {
-    event.setIntegerValueField(.eventSourceUserData, value: replayedMouseEventTag)
-    event.post(tap: .cghidEventTap)
-}
-
-private func flushPendingMouseDown() {
-    guard let pending = pendingMouseDown else { return }
-    pendingMouseDown = nil
-    mouseChordGeneration += 1
-    replayMouseEvent(pending.event)
-}
-
 // MARK: - Event Tap Callback (Session level, zero main-sync)
 
 private func eventTapCallback(
@@ -89,100 +71,55 @@ private func eventTapCallback(
 
     if type == .tapDisabledByTimeout {
         // Timeout from macOS -> Re-enable safely
+        firstMouseDown.removeAll()
+        suppressedMouseDown.removeAll()
         if let tap = gCurrentTap {
             CGEvent.tapEnable(tap: tap, enable: true)
         }
         return Unmanaged.passRetained(event)
     }
 
-    if event.getIntegerValueField(.eventSourceUserData) == replayedMouseEventTag {
+    // 2. Handle external wheel scrolling.
+    if type == .scrollWheel {
+        let intercepted = MainActor.assumeIsolated { SmoothScrollEngine.shared.intercept(event) }
+        if intercepted { return nil }
         return Unmanaged.passRetained(event)
     }
 
-    // Log the first wheel event once so input-tap issues are diagnosable without
-    // flooding the runtime log.
-    if type == .scrollWheel && !didLogScrollEvent {
-        didLogScrollEvent = true
-        let nativeEvent = NSEvent(cgEvent: event)
-        let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
-        let isPrecise = nativeEvent?.hasPreciseScrollingDeltas ?? false
-        let phase = nativeEvent?.phase.rawValue ?? 0
-        let momentum = nativeEvent?.momentumPhase.rawValue ?? 0
-        DispatchQueue.global(qos: .utility).async {
-            appLog("🖱️ Scroll input received: continuous=\(isContinuous), precise=\(isPrecise), phase=\(phase), momentum=\(momentum)")
-        }
-    }
-
-    // 2. Handle external wheel scrolling.
-    if type == .scrollWheel && SmoothScrollEngine.shared.intercept(event) {
-        return nil
-    }
-
-    // 3. Mouse Chording: briefly hold the first press so a recognized chord
-    // does not leave the foreground app with an unmatched mouse down/up.
-    if (type == .leftMouseDown || type == .rightMouseDown) && !didLogMouseEvent {
-        didLogMouseEvent = true
-        let isEnabled = gIsMouseChordEnabled
-        DispatchQueue.global(qos: .utility).async {
-            appLog("🖱️ Mouse button input received; Mouse Chord enabled=\(isEnabled).")
-        }
-    }
+    // 3. Recognize overlapping presses from the same external mouse.
     switch type {
     case .leftMouseDown, .rightMouseDown:
-        if chordTriggered { return nil }
-        guard gIsMouseChordEnabled else {
-            flushPendingMouseDown()
-            break
-        }
-        let now = ProcessInfo.processInfo.systemUptime
-        if let pending = pendingMouseDown {
-            if pending.type != type && now - pending.time <= mouseChordWindow {
-                pendingMouseDown = nil
-                mouseChordGeneration += 1
-                isLeftMouseDown = true
-                isRightMouseDown = true
-                chordTriggered = true
-                DispatchQueue.global(qos: .utility).async {
-                    appLog("🖱️ Đã nhận tổ hợp hai nút chuột; mở Mission Control.")
-                }
-                triggerMissionControl()
-                return nil
+        let senderID = ExternalMouse.senderID(for: event)
+        // A new press of this button ends any stale suppression if its release
+        // arrived without device metadata.
+        if suppressedMouseDown[senderID] == type { suppressedMouseDown[senderID] = nil }
+        guard gIsMouseChordEnabled, suppressedMouseDown[senderID] == nil,
+              ExternalMouse.isSupported(senderID) else { break }
+        let now = event.timestamp
+        if let first = firstMouseDown[senderID], first.type != type,
+           now >= first.time, now - first.time <= mouseChordWindow {
+            firstMouseDown[senderID] = nil
+            suppressedMouseDown[senderID] = type
+            DispatchQueue.global(qos: .utility).async {
+                appLog("🖱️ Đã nhận tổ hợp hai nút chuột; mở Mission Control.")
             }
-            flushPendingMouseDown()
+            triggerMissionControl()
+            return nil
         }
-        if let delayedEvent = event.copy() {
-            pendingMouseDown = (type, delayedEvent, now)
-            mouseChordGeneration += 1
-            let generation = mouseChordGeneration
-            DispatchQueue.main.asyncAfter(deadline: .now() + mouseChordWindow) {
-                if generation == mouseChordGeneration {
-                    flushPendingMouseDown()
-                }
+        firstMouseDown[senderID] = (type, now)
+
+    case .leftMouseUp, .rightMouseUp, .leftMouseDragged, .rightMouseDragged:
+        let senderID = ExternalMouse.senderID(for: event)
+        let downType: CGEventType = type == .leftMouseUp || type == .leftMouseDragged
+            ? .leftMouseDown : .rightMouseDown
+        if firstMouseDown[senderID]?.type == downType {
+            firstMouseDown[senderID] = nil
+        }
+        // A swallowed second press needs its matching drag and release swallowed too.
+        if suppressedMouseDown[senderID] == downType {
+            if type == .leftMouseUp || type == .rightMouseUp {
+                suppressedMouseDown[senderID] = nil
             }
-            return nil
-        }
-
-    case .leftMouseUp, .rightMouseUp:
-        if chordTriggered {
-            if type == .leftMouseUp { isLeftMouseDown = false }
-            if type == .rightMouseUp { isRightMouseDown = false }
-            if !isLeftMouseDown && !isRightMouseDown { chordTriggered = false }
-            return nil
-        }
-        if let pending = pendingMouseDown,
-           (pending.type == .leftMouseDown && type == .leftMouseUp ||
-            pending.type == .rightMouseDown && type == .rightMouseUp) {
-            flushPendingMouseDown()
-            replayMouseEvent(event)
-            return nil
-        }
-
-    case .leftMouseDragged, .rightMouseDragged:
-        if let pending = pendingMouseDown,
-           (pending.type == .leftMouseDown && type == .leftMouseDragged ||
-            pending.type == .rightMouseDown && type == .rightMouseDragged) {
-            flushPendingMouseDown()
-            replayMouseEvent(event)
             return nil
         }
 
@@ -422,6 +359,8 @@ public class KeyInterceptor: ObservableObject {
 
     public func stop() {
         SmoothScrollEngine.shared.stopMotion()
+        firstMouseDown.removeAll()
+        suppressedMouseDown.removeAll()
         permissionTimer?.invalidate()
         permissionTimer = nil
         if let tap = eventTap {
