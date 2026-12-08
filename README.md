@@ -9,8 +9,8 @@ Hỗ trợ macOS 15 trở lên trên máy Mac dùng Apple Silicon hoặc Intel.
 - **Quản lý cửa sổ:** chuyển đổi cửa sổ bằng Alt-Tab, chia/căn giữa/phóng to cửa sổ và chuyển cửa sổ giữa các màn hình.
 - **Clipboard:** lưu lịch sử sao chép, tìm kiếm, ghim mục, dán nhanh và mở Clipboard HUD bằng phím tắt.
 - **Phím tắt:** tùy chỉnh tổ hợp phím cho các thao tác cửa sổ và Clipboard.
-- **Cuộn chuột:** bật cuộn mượt, chỉnh tốc độ/độ mượt và đảo chiều cuộn cho chuột ngoài.
-- **Mission Control:** bấm đồng thời chuột trái và phải để mở Mission Control; có thể bật/tắt tính năng này trong ứng dụng.
+- **Cuộn chuột:** bật cuộn mượt, chỉnh tốc độ/độ mượt và đảo chiều bánh xe cuộn của chuột ngoài không phải của Apple.
+- **Mission Control:** bấm đồng thời hai nút trên cùng một chuột ngoài không phải của Apple. Trackpad và chuột Apple dùng thao tác mặc định của macOS.
 
 ## Cài đặt
 

@@ -278,7 +278,7 @@ private struct MouseChordCard: View {
     var body: some View {
         SettingsCard(
             title: "Cử chỉ chuột (Mission Control)",
-            subtitle: "Bấm đồng thời cả chuột trái và chuột phải",
+            subtitle: "Bấm đồng thời hai nút trên chuột ngoài không phải của Apple",
             icon: "cursorarrow.click.2",
             tint: .purple
         ) {
@@ -295,7 +295,7 @@ private struct ScrollSettingsCard: View {
     var body: some View {
         SettingsCard(
             title: "Cuộn chuột ngoài mượt mà",
-            subtitle: "Khắc phục hiện tượng giật khi dùng chuột rời trên macOS",
+            subtitle: "Dành cho bánh xe cuộn của chuột ngoài không phải của Apple",
             icon: "computermouse.fill",
             tint: .green
         ) {

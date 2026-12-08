@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import CoreGraphics
 import Foundation
+import QuartzCore
 
 /// User-facing settings for mouse-wheel smoothing.
 /// The rendering engine intentionally lives off the main actor so the animation
@@ -94,7 +95,7 @@ final class SmoothScrollManager: ObservableObject {
 
 /// Converts discrete external mouse-wheel events into pixel-scroll frames.
 /// Trackpad and touch-mouse events always remain under macOS control.
-final class SmoothScrollEngine: @unchecked Sendable {
+final class SmoothScrollEngine: NSObject, @unchecked Sendable {
     static let shared = SmoothScrollEngine()
 
     private static let generatedEventTag: Int64 = 0x4D_41_43_4D_41_54_45 // "MACMATE"
@@ -102,6 +103,11 @@ final class SmoothScrollEngine: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "com.macmate.smooth-scroll", qos: .userInteractive)
     private let configurationLock = NSLock()
+
+    @MainActor private var displayLink: CADisplayLink?
+    @MainActor private var scrollDisplay: CGDirectDisplayID?
+    @MainActor private var inputGeneration: UInt = 0
+    @MainActor private var frameInFlight = false
 
     private var enabled = true
     private var reverse = false
@@ -115,14 +121,12 @@ final class SmoothScrollEngine: @unchecked Sendable {
     private var fractionalY = 0.0
     private var latestFlags: CGEventFlags = []
     private var scrollLocation: CGPoint = .zero
-    private var scrollDisplay: CGDirectDisplayID?
     private var eventSource: CGEventSource?
-    private var lastFrameTime = ProcessInfo.processInfo.systemUptime
-    private var isAnimating = false
-    private var animationGeneration: UInt = 0
+    private var lastFrameTime: CFTimeInterval = 0
 
-    private init() {}
+    private override init() {}
 
+    @MainActor
     func configure(enabled: Bool, reverse: Bool, speed: Double, smoothness: Double) {
         configurationLock.lock()
         let directionChanged = self.reverse != reverse
@@ -138,10 +142,13 @@ final class SmoothScrollEngine: @unchecked Sendable {
     }
 
     /// Returns true when the original wheel event should be swallowed.
+    @MainActor
     func intercept(_ event: CGEvent) -> Bool {
         if event.getIntegerValueField(.eventSourceUserData) == Self.generatedEventTag {
             return false
         }
+
+        guard event.getIntegerValueField(.scrollWheelEventIsContinuous) == 0 else { return false }
 
         configurationLock.lock()
         let currentEnabled = enabled
@@ -149,32 +156,19 @@ final class SmoothScrollEngine: @unchecked Sendable {
         let currentSpeed = speed
         configurationLock.unlock()
 
-        let isContinuous = event.getIntegerValueField(.scrollWheelEventIsContinuous) != 0
-        let nativeEvent = NSEvent(cgEvent: event)
-        let isPrecise = nativeEvent?.hasPreciseScrollingDeltas ?? true
-        let hasGesturePhase = nativeEvent.map {
-            !$0.phase.isEmpty || !$0.momentumPhase.isEmpty
-        } ?? false
-
-        // Only handle traditional wheel packets. Some trackpad events can lack
-        // phase metadata, so precision and continuity must also be excluded.
-        guard !isContinuous, !isPrecise, !hasGesturePhase else { return false }
+        guard currentEnabled || currentReverse,
+              ExternalMouse.isSupported(ExternalMouse.senderID(for: event)),
+              let nativeEvent = NSEvent(cgEvent: event),
+              !nativeEvent.hasPreciseScrollingDeltas,
+              nativeEvent.phase.isEmpty, nativeEvent.momentumPhase.isEmpty else { return false }
 
         if !currentEnabled {
-            guard currentReverse else { return false }
             reverseWheelEvent(event)
             return false
         }
 
-        let deltaY: Double
-        let deltaX: Double
-        if nativeEvent?.hasPreciseScrollingDeltas == true {
-            deltaY = Double(nativeEvent?.scrollingDeltaY ?? 0)
-            deltaX = Double(nativeEvent?.scrollingDeltaX ?? 0)
-        } else {
-            deltaY = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
-            deltaX = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis2))
-        }
+        let deltaY = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
+        let deltaX = Double(event.getIntegerValueField(.scrollWheelEventDeltaAxis2))
         guard deltaX != 0 || deltaY != 0 else { return false }
 
         // Capping one unusually large driver delta avoids a single wheel packet
@@ -184,19 +178,22 @@ final class SmoothScrollEngine: @unchecked Sendable {
         let impulseY = min(max(deltaY, -12), 12) * Self.pixelsPerNotch * currentSpeed * direction
         let flags = event.flags
         let location = event.location
-        let display = Self.displayID(at: location)
+        guard let display = Self.displayID(at: location), startDisplayLink(for: display) else {
+            if currentReverse { reverseWheelEvent(event) }
+            return false
+        }
 
+        inputGeneration &+= 1
+        let startTime = CACurrentMediaTime()
         queue.async { [weak self] in
             guard let self else { return }
-            if self.scrollDisplay != display {
-                self.resetMotion()
+            if self.remainingX == 0 && self.remainingY == 0 {
+                self.lastFrameTime = startTime
             }
-            self.scrollDisplay = display
             self.scrollLocation = location
             self.remainingX += impulseX
             self.remainingY += impulseY
             self.latestFlags = flags
-            self.startAnimationIfNeeded()
         }
         return true
     }
@@ -217,7 +214,12 @@ final class SmoothScrollEngine: @unchecked Sendable {
         }
     }
 
+    @MainActor
     func stopMotion() {
+        inputGeneration &+= 1
+        displayLink?.invalidate()
+        displayLink = nil
+        scrollDisplay = nil
         queue.async { [weak self] in
             self?.resetMotion()
         }
@@ -228,10 +230,7 @@ final class SmoothScrollEngine: @unchecked Sendable {
         remainingY = 0
         fractionalX = 0
         fractionalY = 0
-        scrollDisplay = nil
-        isAnimating = false
-        animationGeneration &+= 1
-        lastFrameTime = ProcessInfo.processInfo.systemUptime
+        lastFrameTime = 0
     }
 
     private static func displayID(at location: CGPoint) -> CGDirectDisplayID? {
@@ -241,27 +240,44 @@ final class SmoothScrollEngine: @unchecked Sendable {
         return result == .success && count > 0 ? display : nil
     }
 
-    private func startAnimationIfNeeded() {
-        guard !isAnimating else { return }
-        isAnimating = true
-        animationGeneration &+= 1
-        lastFrameTime = ProcessInfo.processInfo.systemUptime
-        scheduleFrame(generation: animationGeneration)
+    @MainActor
+    private func startDisplayLink(for display: CGDirectDisplayID) -> Bool {
+        if displayLink != nil, scrollDisplay == display { return true }
+
+        stopMotion()
+        guard let screen = NSScreen.screens.first(where: {
+            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == display
+        }) else { return false }
+
+        let link = screen.displayLink(target: self, selector: #selector(displayDidRefresh(_:)))
+        scrollDisplay = display
+        displayLink = link
+        link.add(to: .main, forMode: .common)
+        return true
     }
 
-    private func scheduleFrame(generation: UInt) {
-        queue.asyncAfter(deadline: .now() + .milliseconds(16)) { [weak self] in
-            self?.renderFrame(generation: generation)
+    @MainActor @objc
+    private func displayDidRefresh(_ link: CADisplayLink) {
+        // Coalesce display ticks if the rendering queue falls behind.
+        guard link === displayLink, let display = scrollDisplay, !frameInFlight else { return }
+        frameInFlight = true
+        let generation = inputGeneration
+        let timestamp = link.targetTimestamp
+        queue.async { [weak self] in
+            guard let self else { return }
+            let stillScrolling = self.renderFrame(at: timestamp, on: display)
+            DispatchQueue.main.async {
+                self.frameInFlight = false
+                // A new wheel event may have arrived while this frame was rendering.
+                if !stillScrolling, self.inputGeneration == generation {
+                    self.stopMotion()
+                }
+            }
         }
     }
 
-    private func renderFrame(generation: UInt) {
-        guard isAnimating, generation == animationGeneration else { return }
-        guard remainingX != 0 || remainingY != 0 else {
-            isAnimating = false
-            lastFrameTime = ProcessInfo.processInfo.systemUptime
-            return
-        }
+    private func renderFrame(at timestamp: CFTimeInterval, on display: CGDirectDisplayID) -> Bool {
+        guard remainingX != 0 || remainingY != 0 else { return false }
 
         configurationLock.lock()
         let currentEnabled = enabled
@@ -269,7 +285,7 @@ final class SmoothScrollEngine: @unchecked Sendable {
         configurationLock.unlock()
         guard currentEnabled else {
             resetMotion()
-            return
+            return false
         }
 
         // Stop the tail as soon as the user moves the pointer to work elsewhere.
@@ -277,18 +293,16 @@ final class SmoothScrollEngine: @unchecked Sendable {
         if let pointerLocation = CGEvent(source: nil)?.location {
             let movedAway = abs(pointerLocation.x - scrollLocation.x) > 10 ||
                 abs(pointerLocation.y - scrollLocation.y) > 10
-            let changedDisplay = scrollDisplay.map {
-                !CGDisplayBounds($0).contains(pointerLocation)
-            } ?? false
+            let changedDisplay = !CGDisplayBounds(display).contains(pointerLocation)
             if movedAway || changedDisplay {
                 resetMotion()
-                return
+                return false
             }
         }
 
-        let now = ProcessInfo.processInfo.systemUptime
-        let deltaTime = min(max(now - lastFrameTime, 1.0 / 240.0), 1.0 / 30.0)
-        lastFrameTime = now
+        guard timestamp > lastFrameTime else { return true }
+        let deltaTime = min(timestamp - lastFrameTime, 1.0 / 15.0)
+        lastFrameTime = timestamp
 
         // Exponential convergence makes repeated notches accumulate naturally:
         // the leading edge reacts immediately and the remaining distance eases out.
@@ -316,7 +330,7 @@ final class SmoothScrollEngine: @unchecked Sendable {
         if emittedX != 0 || emittedY != 0 {
             postPixelScroll(x: emittedX, y: emittedY, flags: latestFlags, location: scrollLocation)
         }
-        scheduleFrame(generation: generation)
+        return remainingX != 0 || remainingY != 0
     }
 
     private func postPixelScroll(x: Int32, y: Int32, flags: CGEventFlags, location: CGPoint) {
