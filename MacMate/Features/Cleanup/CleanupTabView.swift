@@ -226,7 +226,7 @@ struct CleanupTabView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                Button("Quét") { model.scan() }
+                Button(model.plan?.trashAccessDenied == true ? "Quét lại" : "Quét") { model.scan() }
                     .disabled(model.busy || model.confirming)
                 if model.busy {
                     ProgressView().controlSize(.small)
@@ -245,7 +245,9 @@ struct CleanupTabView: View {
             }
             if plan.needsFinder { OpenTrashInFinderButton() }
 
-            if plan.items.isEmpty {
+            if plan.trashAccessDenied {
+                trashPermission
+            } else if plan.items.isEmpty {
                 if plan.notices.isEmpty {
                     note("Không có mục nào để dọn.")
                 }
@@ -259,6 +261,16 @@ struct CleanupTabView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .macMateCard()
+    }
+
+    private var trashPermission: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Cần quyền đọc Thùng rác", systemImage: "lock.shield")
+                .fontWeight(.semibold)
+            note("Trong Truy cập toàn bộ ổ đĩa (Full Disk Access), bật MacMate hoặc thêm ứng dụng bằng nút +. Sau đó mở lại MacMate và quét lại.")
+            Button("Mở cài đặt quyền", action: CleanupPermissionSettings.openFullDiskAccess)
+            .buttonStyle(.borderedProminent)
+        }
     }
 
     private func reviewControls(_ plan: CleanupPlan) -> some View {

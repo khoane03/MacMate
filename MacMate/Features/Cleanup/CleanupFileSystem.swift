@@ -129,8 +129,31 @@ enum CleanupFileSystem {
         return try body(descriptor)
     }
 
+    static func checkReadableDirectory(_ directory: Int32) throws {
+        try withDirectoryStream(directory) { stream in
+            _ = try nextEntry(in: stream)
+        }
+    }
+
     static func names(in directory: Int32) throws -> [String] {
-        // Opening "." creates an independent directory cursor for each pass.
+        try withDirectoryStream(directory) { stream in
+            var names: [String] = []
+            while let item = try nextEntry(in: stream) {
+                let length = Int(item.pointee.d_namlen) + 1
+                let name = withUnsafePointer(to: &item.pointee.d_name) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: length) {
+                        String(validatingCString: $0)
+                    }
+                }
+                guard let name else { throw CleanupError.protected }
+                if name != "." && name != ".." { names.append(name) }
+            }
+            return names
+        }
+    }
+
+    private static func withDirectoryStream<T>(_ directory: Int32, _ body: (UnsafeMutablePointer<DIR>) throws -> T) throws -> T {
+        // Opening "." creates an independent directory cursor for each read.
         let iterator = openat(directory, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC)
         guard iterator >= 0 else { throw CleanupError.inaccessible(errno) }
         guard let stream = fdopendir(iterator) else {
@@ -139,23 +162,14 @@ enum CleanupFileSystem {
             throw CleanupError.inaccessible(error)
         }
         defer { closedir(stream) }
+        return try body(stream)
+    }
 
-        var names: [String] = []
-        while true {
-            errno = 0
-            guard let item = readdir(stream) else {
-                if errno != 0 { throw CleanupError.inaccessible(errno) }
-                return names
-            }
-            let length = Int(item.pointee.d_namlen) + 1
-            let name = withUnsafePointer(to: &item.pointee.d_name) {
-                $0.withMemoryRebound(to: CChar.self, capacity: length) {
-                    String(validatingCString: $0)
-                }
-            }
-            guard let name else { throw CleanupError.protected }
-            if name != "." && name != ".." { names.append(name) }
-        }
+    private static func nextEntry(in stream: UnsafeMutablePointer<DIR>) throws -> UnsafeMutablePointer<dirent>? {
+        errno = 0
+        let item = readdir(stream)
+        if item == nil && errno != 0 { throw CleanupError.inaccessible(errno) }
+        return item
     }
 
     static func measuredSize(of url: URL, matching expected: CleanupEntry) -> CleanupSize {
