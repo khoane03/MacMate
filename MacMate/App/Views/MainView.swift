@@ -6,6 +6,7 @@ public enum MainTab: String, CaseIterable, Identifiable {
     case clipboard = "Clipboard"
     case mouse = "Chuột"
     case screenshot = "Chụp ảnh"
+    case cleanup = "Dọn dẹp"
     case configuration = "Cấu hình"
 
     public var id: String { rawValue }
@@ -18,6 +19,7 @@ public enum MainTab: String, CaseIterable, Identifiable {
         case .clipboard: return "doc.on.clipboard.fill"
         case .mouse: return "computermouse.fill"
         case .screenshot: return "camera.viewfinder"
+        case .cleanup: return "trash"
         case .configuration: return "gearshape"
         }
     }
@@ -36,6 +38,7 @@ public struct MainView: View {
     private let windowManager = WindowManager.shared
     private let clipboardManager = ClipboardManager.shared
 
+    @StateObject private var cleanup = CleanupModel()
     @ObservedObject private var navigation: MainMenuNavigation
     private let metrics: SystemMetrics
     private var selectedTab: MainTab { navigation.selectedTab }
@@ -68,7 +71,8 @@ public struct MainView: View {
                 selectedTab: selectedTab,
                 snapManager: snapManager,
                 windowManager: windowManager,
-                clipboardManager: clipboardManager
+                clipboardManager: clipboardManager,
+                cleanup: cleanup
             )
             .id(selectedTab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

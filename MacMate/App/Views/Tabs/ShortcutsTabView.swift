@@ -5,8 +5,17 @@ struct ShortcutsTabView: View {
     let snapManager: WindowSnapManager
     let windowManager: WindowManager
     let clipboardManager: ClipboardManager
+    let cleanup: CleanupModel
 
     var body: some View {
+        if selectedTab == .cleanup {
+            CleanupTabView(model: cleanup)
+        } else {
+            settings
+        }
+    }
+
+    private var settings: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 14) {
                 switch selectedTab {
@@ -20,6 +29,8 @@ struct ShortcutsTabView: View {
                     MouseChordCard()
                 case .screenshot:
                     ScreenshotSettingsCard()
+                case .cleanup:
+                    EmptyView()
                 case .configuration:
                     ConfigurationCards()
                 }
