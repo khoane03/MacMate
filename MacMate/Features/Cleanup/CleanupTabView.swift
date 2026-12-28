@@ -115,16 +115,20 @@ final class CleanupModel: ObservableObject {
 
     func cancelConfirmation() { confirming = false }
 
-    func apply() {
+    func apply(resetPrivacyPermissions: Bool = false) {
         guard confirming, !busy, let plan, !selected.isEmpty else { return }
         let selection = selected
         clearPreview()
         appID = nil
         busy = true
         Task {
-            result = await service.apply(plan, selected: selection)
+            let outcome = await service.apply(plan, selected: selection, resetPrivacyPermissions: resetPrivacyPermissions)
+            result = outcome
             if plan.mode == .uninstall { await refreshApps() }
             busy = false
+            if outcome.failures.isEmpty, let url = outcome.finderApp {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
         }
     }
 
@@ -355,16 +359,26 @@ struct CleanupResultCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(mode == .trash ? "Đã xóa \(result.completed) mục" : "Đã chuyển \(result.completed) mục vào Thùng rác")
-                .fontWeight(.semibold)
-            if result.needsFinder {
-                Text("Dùng Finder để xóa vĩnh viễn ứng dụng thuộc sở hữu quản trị viên.")
+            if result.completed == 0, result.finderApp != nil {
+                Text("Gỡ ứng dụng trong Finder").fontWeight(.semibold)
+            } else {
+                Text(mode == .trash || mode == .uninstall
+                     ? "Đã xóa \(result.completed) mục"
+                     : "Đã chuyển \(result.completed) mục vào Thùng rác")
+                    .fontWeight(.semibold)
+            }
+            if result.privacyPermissionsReset {
+                Label("Đã đặt lại quyền riêng tư của ứng dụng", systemImage: "checkmark.circle")
+                    .font(.caption)
+            }
+            if let app = result.finderApp {
+                Text("Trong Finder, nhấn ⌥⌘⌫ để xóa vĩnh viễn ứng dụng.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                OpenTrashInFinderButton()
+                Button("Hiện ứng dụng trong Finder") { NSWorkspace.shared.activateFileViewerSelecting([app]) }
             }
             if !result.failures.isEmpty {
-                if mode == .trash {
+                if mode == .trash || mode == .uninstall {
                     Text("Một thư mục gặp lỗi có thể đã được xóa một phần.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
