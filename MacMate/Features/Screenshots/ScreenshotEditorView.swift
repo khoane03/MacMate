@@ -105,9 +105,11 @@ struct ScreenshotEditorView: View {
         ViewThatFits(in: .horizontal) {
             toolbarRow(showTitles: true)
             toolbarRow(showTitles: false)
+            ScrollView(.horizontal) { toolbarRow(showTitles: false).fixedSize() }.frame(height: 42)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MateHoverStyle())
         .padding(10)
+        .background(.bar)
         .onChange(of: tool) {
             resetGesture()
             captionFocused = tool == .text
@@ -126,14 +128,15 @@ struct ScreenshotEditorView: View {
                                     .lineLimit(1)
                             }
                         }
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 12, weight: .semibold))
                         .padding(.horizontal, 7)
                         .frame(minWidth: 28, minHeight: 30)
                         .background {
                             if tool == item {
-                                RoundedRectangle(cornerRadius: 5).fill(Color.accentColor.opacity(0.16))
+                                RoundedRectangle(cornerRadius: 8).fill(Color.mateSelection)
                             }
                         }
+                        .foregroundStyle(tool == item ? Color.white : .primary)
                         .contentShape(Rectangle())
                     }
                     .help(item.rawValue)
@@ -212,12 +215,19 @@ struct ScreenshotEditorView: View {
     }
 
     private var footer: some View {
-        ViewThatFits(in: .horizontal) {
-            footerRow(compact: false)
-            footerRow(compact: true)
+        VStack(spacing: 8) {
+            if exporting || exportResult != nil {
+                exportStatus
+            }
+            ViewThatFits(in: .horizontal) {
+                footerRow(compact: false)
+                footerRow(compact: true)
+                ScrollView(.horizontal) { footerRow(compact: true).fixedSize() }.frame(height: 42)
+            }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bordered)
         .padding(10)
+        .background(.bar)
     }
 
     private func footerRow(compact: Bool) -> some View {
@@ -225,20 +235,25 @@ struct ScreenshotEditorView: View {
             Button(role: .destructive) {
                 confirmingDiscard = true
             } label: {
-                Label("Xóa ảnh", systemImage: "trash")
-                    .foregroundStyle(.red)
+                Image(systemName: "trash").foregroundStyle(.red)
+                if !compact { Text("Xóa ảnh").foregroundStyle(.red) }
             }
+            .help("Xóa ảnh")
+            .accessibilityLabel("Xóa ảnh")
             .disabled(exporting)
             .fixedSize()
 
-            exportStatus(compact: compact)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .layoutPriority(-1)
+            Spacer(minLength: 0)
+            if !compact && !exporting && exportResult == nil {
+                exportStatus.fixedSize()
+                Spacer(minLength: 0)
+            }
 
             Button { copyImage() } label: {
-                Label("Sao chép ảnh", systemImage: "doc.on.doc")
+                Image(systemName: "doc.on.doc")
+                if !compact { Text("Sao chép ảnh") }
             }
+            .accessibilityLabel("Sao chép ảnh")
             .help("Sao chép ảnh đã chỉnh sửa vào clipboard")
             .disabled(exporting)
             .fixedSize()
@@ -248,7 +263,7 @@ struct ScreenshotEditorView: View {
                         .foregroundStyle(.secondary)
                         .fixedSize()
                 } else {
-                    Button("Hủy tải") { cancelUpload() }
+                    Button("Hủy tải", systemImage: "xmark") { cancelUpload() }
                         .fixedSize()
                 }
             } else {
@@ -264,7 +279,7 @@ struct ScreenshotEditorView: View {
                 .disabled(exporting)
                 .fixedSize()
             }
-            Button("Lưu thành…") { chooseDestination() }
+            Button("Lưu thành…", systemImage: "folder") { chooseDestination() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(exporting)
                 .fixedSize()
@@ -272,13 +287,10 @@ struct ScreenshotEditorView: View {
                 let url = ScreenshotSettings.shared.folder.appendingPathComponent(makeFilename())
                 save(to: url, replaceExisting: false)
             } label: {
-                Text("Lưu PNG")
+                Label("Lưu PNG", systemImage: "square.and.arrow.down")
                     .fontWeight(.semibold)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(Color.accentColor.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
-                    .contentShape(Rectangle())
             }
+            .buttonStyle(.borderedProminent)
             .keyboardShortcut("s", modifiers: .command)
             .disabled(exporting)
             .fixedSize()
@@ -286,7 +298,7 @@ struct ScreenshotEditorView: View {
     }
 
     @ViewBuilder
-    private func exportStatus(compact: Bool) -> some View {
+    private var exportStatus: some View {
         if exporting {
             if let progress = uploadState?.progress {
                 ProgressView(value: progress)
@@ -302,11 +314,7 @@ struct ScreenshotEditorView: View {
                 let title = copied ? "Đã sao chép liên kết" : "Mở ảnh"
                 HStack(spacing: 6) {
                     Link(destination: url) {
-                        if compact {
-                            Image(systemName: "link").accessibilityLabel(title)
-                        } else {
-                            Text(title)
-                        }
+                        Label(title, systemImage: "link")
                     }
                     .help("\(title) · \(url.absoluteString)")
                     Button {
@@ -320,15 +328,11 @@ struct ScreenshotEditorView: View {
                     .help("Sao chép liên kết")
                 }
             case .failed(let message):
-                Text(message).foregroundStyle(.red).help(message)
+                MateNotice(message: message, icon: "exclamationmark.triangle.fill", tint: .red).help(message)
             case nil, .closeEditor:
-                if compact {
-                    Color.clear.frame(height: 1).accessibilityHidden(true)
-                } else {
-                    Text("\(Int(edits.crop.width)) × \(Int(edits.crop.height)) px")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
+                Text("\(Int(edits.crop.width)) × \(Int(edits.crop.height)) px")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
         }
     }

@@ -18,17 +18,34 @@ public enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
 
     public var id: String { rawValue }
 
+    var symbol: String {
+        switch self {
+        case .altTabNext: return "arrow.right"
+        case .altTabPrevious: return "arrow.left"
+        case .clipboardHUD: return "clipboard"
+        case .snapLeft: return "rectangle.lefthalf.filled"
+        case .snapRight: return "rectangle.righthalf.filled"
+        case .snapMaximize: return "arrow.up.left.and.arrow.down.right"
+        case .snapCenter: return "scope"
+        case .moveNextDisplay: return "arrow.right.square"
+        case .movePreviousDisplay: return "arrow.left.square"
+        case .screenshotDisplay: return "display"
+        case .screenshotRegion: return "viewfinder"
+        case .toggleVietnameseInput: return "globe"
+        }
+    }
+
     public var title: String {
         switch self {
-        case .altTabNext: return "Alt-Tab: Chuyển tiếp"
-        case .altTabPrevious: return "Alt-Tab: Chuyển lùi"
-        case .clipboardHUD: return "Mở Clipboard HUD"
-        case .snapLeft: return "Chia cửa sổ: Nửa trái"
-        case .snapRight: return "Chia cửa sổ: Nửa phải"
-        case .snapMaximize: return "Chia cửa sổ: Phóng to"
-        case .snapCenter: return "Chia cửa sổ: Căn giữa"
-        case .moveNextDisplay: return "Chuyển cửa sổ sang màn hình kế tiếp"
-        case .movePreviousDisplay: return "Chuyển cửa sổ sang màn hình trước"
+        case .altTabNext: return "Cửa sổ kế tiếp"
+        case .altTabPrevious: return "Cửa sổ trước"
+        case .clipboardHUD: return "Mở bảng Clipboard"
+        case .snapLeft: return "Nửa trái"
+        case .snapRight: return "Nửa phải"
+        case .snapMaximize: return "Phóng to"
+        case .snapCenter: return "Căn giữa"
+        case .moveNextDisplay: return "Sang màn hình kế tiếp"
+        case .movePreviousDisplay: return "Sang màn hình trước"
         case .screenshotDisplay: return "Chụp toàn màn hình"
         case .screenshotRegion: return "Chụp vùng chọn"
         case .toggleVietnameseInput: return "Chuyển Việt/Anh"

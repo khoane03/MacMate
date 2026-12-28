@@ -72,29 +72,39 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// Cửa sổ xem trước UI khi đặt `MACMATE_PREVIEW=1` (dùng để chụp/kiểm tra layout).
     /// `MACMATE_PREVIEW_OUT=/path.png` render thẳng ra PNG (không cần quyền chụp màn hình).
     private func showPreviewWindow() {
+        let environment = ProcessInfo.processInfo.environment
+        if let name = environment["MACMATE_PREVIEW_TAB"], let tab = MainTab(rawValue: name) {
+            navigation.selectedTab = tab
+        }
+        if environment["MACMATE_PREVIEW_COMPACT"] == "1" {
+            navigation.size = CGSize(width: 390, height: 500)
+        }
         let view = MainView(navigation: navigation, metrics: metrics)
 
-        if let out = ProcessInfo.processInfo.environment["MACMATE_PREVIEW_OUT"], !out.isEmpty {
-            let renderer = ImageRenderer(content: view)
-            renderer.scale = 2
-            if let image = renderer.nsImage,
-               let tiff = image.tiffRepresentation,
-               let rep = NSBitmapImageRep(data: tiff),
-               let png = rep.representation(using: .png, properties: [:]) {
-                try? png.write(to: URL(fileURLWithPath: out))
-            }
-            NSApp.terminate(nil)
-            return
-        }
-
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: MainView.menuSize),
+            contentRect: NSRect(origin: .zero, size: navigation.size),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
         window.title = "MacMate UI Preview"
-        window.contentView = NSHostingView(rootView: view)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        if let out = environment["MACMATE_PREVIEW_OUT"], !out.isEmpty {
+            // Capture the hosting view so native controls and scroll views render too.
+            previewWindow = window
+            host.layoutSubtreeIfNeeded()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    let png = rep.representation(using: .png, properties: [:])
+                    try? png?.write(to: URL(fileURLWithPath: out))
+                }
+                NSApp.terminate(nil)
+            }
+            return
+        }
         window.center()
         window.makeKeyAndOrderFront(nil)
         previewWindow = window
@@ -119,6 +129,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func showPopover() {
         guard let popover, !popover.isShown, let button = statusItem?.button else { return }
+        if let frame = button.window?.screen?.visibleFrame {
+            let size = CGSize(width: min(MainView.menuSize.width, frame.width - 32),
+                              height: min(MainView.menuSize.height, frame.height - 36))
+            if navigation.size != size { navigation.size = size }
+            popover.contentSize = size
+        }
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }

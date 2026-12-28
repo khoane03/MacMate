@@ -834,12 +834,12 @@ public class ClipboardManager: ObservableObject {
             let mouseLoc = NSEvent.mouseLocation
             let screen = NSScreen.screens.first(where: { NSPointInRect(mouseLoc, $0.frame) }) ?? NSScreen.main ?? NSScreen.screens[0]
 
-            let panelWidth: CGFloat = 440
-            let panelHeight: CGFloat = 540
+            let panelWidth = min(490, screen.visibleFrame.width - 24)
+            let panelHeight = min(560, screen.visibleFrame.height - 24)
 
             // Center horizontally on screen, slightly above center vertically
             let x = screen.visibleFrame.midX - (panelWidth / 2)
-            let y = screen.visibleFrame.midY - (panelHeight / 2) + 30
+            let y = screen.visibleFrame.midY - (panelHeight / 2) + min(30, (screen.visibleFrame.height - panelHeight) / 2 - 12)
 
             panel.setFrame(NSRect(x: x, y: y, width: panelWidth, height: panelHeight), display: true)
             panel.makeKeyAndOrderFront(nil)
@@ -931,6 +931,7 @@ public class ClipboardManager: ObservableObject {
         panel.isOpaque = false
 
         let hosting = NSHostingView(rootView: ClipboardOverlayView(manager: self))
+        hosting.sizingOptions = []
         hosting.wantsLayer = true
         hosting.layer?.backgroundColor = NSColor.clear.cgColor
         panel.contentView = hosting

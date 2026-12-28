@@ -517,8 +517,8 @@ public class WindowManager: ObservableObject {
     private func showOverlay() {
         let cardWidth: CGFloat = 195
         let horizontalPadding: CGFloat = 36
-        let calculatedWidth = CGFloat(windows.count) * cardWidth + horizontalPadding
-        let panelHeight: CGFloat = 225
+        let calculatedWidth = max(360, CGFloat(windows.count) * cardWidth + horizontalPadding)
+        let panelHeight: CGFloat = 246
 
         if overlayPanel == nil {
             let panel = NSPanel(
@@ -550,7 +550,7 @@ public class WindowManager: ObservableObject {
         // Center on screen where mouse currently resides
         let mouseLoc = NSEvent.mouseLocation
         let screen = NSScreen.screens.first(where: { NSPointInRect(mouseLoc, $0.frame) }) ?? NSScreen.main ?? NSScreen.screens[0]
-        let screenRect = screen.frame
+        let screenRect = screen.visibleFrame
 
         let totalWidth = min(calculatedWidth, screenRect.width - 60)
         let posX = screenRect.origin.x + (screenRect.width - totalWidth) / 2

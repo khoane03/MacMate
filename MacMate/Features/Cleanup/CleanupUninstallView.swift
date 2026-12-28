@@ -26,8 +26,15 @@ struct CleanupUninstallView: View {
     private var appList: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                TextField("Tìm theo tên ứng dụng", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Tìm tên hoặc mã ứng dụng", text: $query).textFieldStyle(.plain)
+                    if !query.isEmpty {
+                        Button("Xóa tìm kiếm", systemImage: "xmark.circle.fill") { query = "" }
+                            .labelStyle(.iconOnly).buttonStyle(.plain)
+                    }
+                }
+                .macMateCard(padding: 9)
                 Button {
                     model.scan()
                 } label: {
@@ -48,7 +55,7 @@ struct CleanupUninstallView: View {
                             .controlSize(.small)
                             .padding(8)
                     } else if visibleApps.isEmpty {
-                        Text(query.isEmpty ? "Không tìm thấy ứng dụng có thể gỡ." : "Không có ứng dụng khớp tìm kiếm.")
+                        Label(query.isEmpty ? "Không tìm thấy ứng dụng có thể gỡ." : "Không có ứng dụng khớp tìm kiếm.", systemImage: "magnifyingglass")
                             .foregroundStyle(.secondary)
                             .padding(8)
                     }
@@ -88,8 +95,8 @@ struct CleanupUninstallView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                        .buttonStyle(MateHoverStyle())
+                        .background(Color(nsColor: .controlBackgroundColor).opacity(0.75), in: RoundedRectangle(cornerRadius: 9))
                         .disabled(model.busy)
                         .help(app.url.path)
                     }
@@ -135,7 +142,7 @@ struct CleanupUninstallView: View {
                     .macMateCard()
 
                     if let error = model.error {
-                        note(error)
+                        MateNotice(message: error, icon: "exclamationmark.circle.fill", tint: .red)
                     } else if let plan = model.plan {
                         if !app.needsFinderForPurge { associatedData(plan, app: app) }
                         if plan.canResetPrivacyPermissions {
@@ -210,11 +217,11 @@ struct CleanupUninstallView: View {
                 note("Ứng dụng thuộc sở hữu quản trị viên. Dùng ⌥⌘⌫ trong Finder để xóa vĩnh viễn.")
             }
             if model.confirming {
-                note(app.needsFinderForPurge
+                MateNotice(message: app.needsFinderForPurge
                      ? (resetPrivacyPermissions ? "Đặt lại quyền riêng tư rồi hiện ứng dụng trong Finder?" : "Hiện ứng dụng trong Finder?")
                      : (resetPrivacyPermissions
                         ? "Đặt lại quyền riêng tư và xóa vĩnh viễn các mục đã chọn?"
-                        : "Xóa vĩnh viễn các mục đã chọn?"))
+                        : "Xóa vĩnh viễn các mục đã chọn?"), icon: "exclamationmark.triangle.fill", tint: .orange)
             }
             HStack(spacing: 8) {
                 if !app.needsFinderForPurge {
@@ -235,7 +242,8 @@ struct CleanupUninstallView: View {
                         .buttonStyle(.borderedProminent)
                         .tint(app.needsFinderForPurge ? .accentColor : .red)
                 } else {
-                    Button(app.needsFinderForPurge ? "Gỡ trong Finder…" : "Xóa vĩnh viễn…") { model.askForConfirmation() }
+                    Button(app.needsFinderForPurge ? "Gỡ trong Finder…" : "Xóa vĩnh viễn…", systemImage: app.needsFinderForPurge ? "folder" : "trash") { model.askForConfirmation() }
+                        .tint(app.needsFinderForPurge ? .accentColor : .red)
                         .buttonStyle(.borderedProminent)
                 }
             }

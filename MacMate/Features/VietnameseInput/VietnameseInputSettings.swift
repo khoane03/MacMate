@@ -33,31 +33,32 @@ struct VietnameseInputSettings: View {
             }
             .disabled(input.excludedAppName != nil)
             if !input.isDirectAvailable {
-                Button("Thiết lập bộ gõ Dấu…", action: input.openDirectSetup)
+                Button("Thiết lập bộ gõ Dấu…", systemImage: "keyboard", action: input.openDirectSetup)
             }
             if input.isEVKeyRunning {
                 Label("Thoát EVKey để tránh hai bộ gõ cùng xử lý dấu", systemImage: "info.circle")
                     .foregroundStyle(.secondary)
             }
             if let error = input.error {
-                Text(error).foregroundStyle(.red)
+                MateNotice(message: error, icon: "exclamationmark.triangle.fill", tint: .red)
             }
             if !interceptor.hasAccessibility {
                 HStack {
                     Label("Phím tắt cần quyền Trợ năng", systemImage: "exclamationmark.circle")
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Mở Cấu hình", action: openConfiguration)
+                    Button("Cấu hình", systemImage: "gearshape", action: openConfiguration)
                 }
             }
             ShortcutBindingRow(action: .toggleVietnameseInput, canRecordWhileDisabled: true)
             TextField("Gõ thử tiếng Việt", text: $sample)
+                .textFieldStyle(.roundedBorder).controlSize(.large)
 
             Divider()
             HStack {
                 Text("Ứng dụng loại trừ").fontWeight(.semibold)
                 Spacer()
-                Button("Thêm ứng dụng…", action: chooseApplication)
+                Button("Thêm ứng dụng…", systemImage: "plus", action: chooseApplication)
             }
             if input.excludedApps.isEmpty {
                 Text("Chưa có ứng dụng loại trừ.").foregroundStyle(.secondary)
@@ -81,14 +82,14 @@ struct VietnameseInputSettings: View {
                 }
             }
         }
-        .font(.system(size: 11.5))
+        .font(.system(size: 12))
         .onAppear {
             interceptor.refreshAccessibility()
             input.updateDirectAvailability()
             input.refresh()
         }
         .alert("Không thể thêm ứng dụng", isPresented: $invalidApp) {
-            Button("OK", role: .cancel) {}
+            Button("Đóng", role: .cancel) {}
         } message: {
             Text("Hãy chọn một ứng dụng macOS (.app) hợp lệ.")
         }

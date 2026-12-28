@@ -9,9 +9,10 @@ struct ConfigurationCards: View {
 
         SettingsCard(
             title: "Cloudinary",
-            subtitle: "Kết nối bằng Cloud name và unsigned upload preset.",
+            subtitle: "Tải ảnh chụp lên Cloudinary và sao chép liên kết.",
             icon: "icloud.and.arrow.up",
-            tint: .blue
+            tint: .blue,
+            inlineControl: false
         ) {
             CloudinaryControls()
         } content: {
@@ -23,7 +24,7 @@ struct ConfigurationCards: View {
         } label: {
             Label("Khôi phục phím tắt mặc định", systemImage: "arrow.counterclockwise")
         }
-        .controlSize(.small)
+        .controlSize(.regular)
         .alert("Khôi phục phím tắt mặc định?", isPresented: $confirmingReset) {
             Button("Hủy", role: .cancel) {}
             Button("Khôi phục", role: .destructive) { ShortcutManager.shared.restoreDefaults() }
@@ -45,7 +46,8 @@ private struct PermissionsCard: View {
             title: "Quyền macOS",
             subtitle: "Cấp quyền cho bộ gõ, phím tắt, chụp màn hình và quét Thùng rác.",
             icon: "lock.shield",
-            tint: .orange
+            tint: .orange,
+            inlineControl: false
         ) {
             VStack(spacing: 8) {
                 permissionRow("Trợ năng", detail: "Bộ gõ và phím tắt", granted: keyInterceptor.hasAccessibility) {
@@ -61,14 +63,14 @@ private struct PermissionsCard: View {
                               unavailable: trashAccess == .unavailable,
                               openSettings: CleanupPermissionSettings.openFullDiskAccess)
                 HStack {
-                    Text("Quản lý ứng dụng")
+                    Label("Quản lý ứng dụng", systemImage: "app.badge")
                     Spacer()
                     Button("Cài đặt", action: CleanupPermissionSettings.openAppManagement)
                         .accessibilityLabel("Cài đặt quyền Quản lý ứng dụng")
                 }
                 HStack {
                     Spacer()
-                    Button("Kiểm tra lại") { checkID += 1 }
+                    Button("Kiểm tra lại", systemImage: "arrow.clockwise") { checkID += 1 }
                 }
             }
         } content: {
@@ -93,7 +95,7 @@ private struct PermissionsCard: View {
         let buttonTitle = granted == false ? "Cấp quyền" : "Cài đặt"
         return HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(title).fontWeight(.semibold)
                 if let detail {
                     Text(detail)
                         .font(.caption)
