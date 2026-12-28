@@ -109,6 +109,24 @@ struct CleanupRegression {
                       "User data should be visible and unchecked")
         }
 
+        let fixtureID = "example.macmate.permission-test"
+        let fixtureCache = library.appending(path: "Caches").appending(path: fixtureID)
+        try makeApp("Permission Fixture", bundleID: fixtureID, in: apps)
+        try putFile(fixtureCache.appending(path: "cache"))
+        let fixtures = await service.installedApps()
+        guard let fixture = fixtures.apps.first(where: { $0.bundleID == fixtureID }) else {
+            throw CheckFailure(message: "Permission fixture was not discovered")
+        }
+        let fixturePlan = try await service.uninstallPlan(for: fixture)
+        let trash = home.appending(path: ".Trash")
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: trash.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: trash.path) }
+        let blocked = await service.apply(fixturePlan, selected: Set(fixturePlan.items.map(\.id)))
+        try check(blocked.completed == 0 && blocked.permissionHints == [.fullDiskAccess],
+                  "Uninstall should point to Trash permissions when Trash cannot be opened")
+        try check(exists(fixture.url) && exists(fixtureCache), "Failed uninstall should retain the app and its cache")
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: trash.path)
+
         try makeApp("Chrome Copy", bundleID: chrome.bundleID, in: home.appending(path: "Applications"))
         let duplicatePlan = try await service.uninstallPlan(for: chrome)
         try check(duplicatePlan.items.count == 1, "Shared data should be retained when an app has a second copy")

@@ -376,6 +376,12 @@ struct CleanupResultCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            if result.permissionHints.contains(.appManagement) {
+                Button("Mở Quản lý ứng dụng", action: CleanupPermissionSettings.openAppManagement)
+            }
+            if result.permissionHints.contains(.fullDiskAccess) {
+                Button("Mở cài đặt Truy cập toàn bộ ổ đĩa", action: CleanupPermissionSettings.openFullDiskAccess)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .macMateCard()

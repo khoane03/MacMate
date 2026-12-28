@@ -61,6 +61,12 @@ private struct PermissionsCard: View {
                               unavailable: trashAccess == .unavailable,
                               openSettings: CleanupPermissionSettings.openFullDiskAccess)
                 HStack {
+                    Text("Quản lý ứng dụng")
+                    Spacer()
+                    Button("Cài đặt", action: CleanupPermissionSettings.openAppManagement)
+                        .accessibilityLabel("Cài đặt quyền Quản lý ứng dụng")
+                }
+                HStack {
                     Spacer()
                     Button("Kiểm tra lại") { checkID += 1 }
                 }
@@ -103,7 +109,15 @@ private struct PermissionsCard: View {
 
 enum CleanupPermissionSettings {
     static func openFullDiskAccess() {
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+        openPrivacyPane("Privacy_AllFiles")
+    }
+
+    static func openAppManagement() {
+        openPrivacyPane("Privacy_AppBundles")
+    }
+
+    private static func openPrivacyPane(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane)") {
             NSWorkspace.shared.open(url)
         }
     }
