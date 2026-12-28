@@ -101,6 +101,22 @@ public struct WindowItem: Identifiable, Equatable {
 
 // MARK: - Window Manager
 
+private enum WindowAttribute: Int, CaseIterable {
+    case subrole, role, size, minimized, title
+
+    static let names = allCases.map(\.name) as CFArray
+
+    var name: CFString {
+        switch self {
+        case .subrole: return kAXSubroleAttribute as CFString
+        case .role: return kAXRoleAttribute as CFString
+        case .size: return kAXSizeAttribute as CFString
+        case .minimized: return kAXMinimizedAttribute as CFString
+        case .title: return kAXTitleAttribute as CFString
+        }
+    }
+}
+
 @MainActor
 public class WindowManager: ObservableObject {
     public static let shared = WindowManager()
@@ -164,34 +180,43 @@ public class WindowManager: ObservableObject {
             if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windowsRef) == .success,
                let axWins = windowsRef as? [AXUIElement] {
                 for win in axWins {
+                    // Fetch the attributes in one IPC request per window.
+                    // Without StopOnError, unsupported attributes keep their slots as AXValue errors.
+                    var attributes: CFArray?
+                    let status = AXUIElementCopyMultipleAttributeValues(win, WindowAttribute.names, [], &attributes)
+                    let values = status == .success ? attributes as? [AnyObject] : nil
+
+                    func attributeValue(_ attribute: WindowAttribute) -> CFTypeRef? {
+                        if let values, values.count == CFArrayGetCount(WindowAttribute.names) {
+                            return values[attribute.rawValue]
+                        }
+
+                        // Fall back for apps whose accessibility implementation rejects the batch.
+                        var value: CFTypeRef?
+                        AXUIElementCopyAttributeValue(win, attribute.name, &value)
+                        return value
+                    }
+
                     // Check subrole (exclude system dialogs, popups, sheets, unknown helpers)
-                    var subroleRef: CFTypeRef?
-                    AXUIElementCopyAttributeValue(win, kAXSubroleAttribute as CFString, &subroleRef)
-                    let subrole = subroleRef as? String ?? ""
+                    let subrole = attributeValue(.subrole) as? String ?? ""
                     if subrole == "AXSystemDialog" || subrole == "AXUnknown" || subrole == "AXFloatingWindow" {
                         continue
                     }
 
                     // Check role (must be AXWindow)
-                    var roleRef: CFTypeRef?
-                    AXUIElementCopyAttributeValue(win, kAXRoleAttribute as CFString, &roleRef)
-                    let role = roleRef as? String ?? ""
+                    let role = attributeValue(.role) as? String ?? ""
                     if role != "AXWindow" && !role.isEmpty {
                         continue
                     }
 
                     // Check size from AXUIElement (ignore 0x0 or auxiliary utility windows)
-                    var sizeRef: CFTypeRef?
-                    AXUIElementCopyAttributeValue(win, kAXSizeAttribute as CFString, &sizeRef)
                     var size = CGSize.zero
-                    if let sizeRef, CFGetTypeID(sizeRef) == AXValueGetTypeID() {
+                    if let sizeRef = attributeValue(.size), CFGetTypeID(sizeRef) == AXValueGetTypeID() {
                         AXValueGetValue(sizeRef as! AXValue, .cgSize, &size)
                     }
 
                     // Check minimized
-                    var minRef: CFTypeRef?
-                    AXUIElementCopyAttributeValue(win, kAXMinimizedAttribute as CFString, &minRef)
-                    let isMin = (minRef as? Bool) ?? false
+                    let isMin = attributeValue(.minimized) as? Bool ?? false
 
                     if !isMin && size.width > 0 && (size.width < 120 || size.height < 100) {
                         continue
@@ -201,9 +226,7 @@ public class WindowManager: ObservableObject {
                     }
 
                     // Check window title
-                    var titleRef: CFTypeRef?
-                    AXUIElementCopyAttributeValue(win, kAXTitleAttribute as CFString, &titleRef)
-                    let rawTitle = (titleRef as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    let rawTitle = (attributeValue(.title) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                     let cleanTitle = rawTitle.isEmpty ? appName : rawTitle
 
                     var wid: CGWindowID = 0
