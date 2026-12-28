@@ -1,6 +1,6 @@
 # MacMate
 
-MacMate là ứng dụng mã nguồn mở trên thanh menu macOS để quản lý cửa sổ, xem lịch sử Clipboard, chụp màn hình và tùy chỉnh phím tắt, chuột ngoài.
+MacMate là ứng dụng mã nguồn mở trên thanh menu macOS để quản lý cửa sổ, xem lịch sử Clipboard, chụp màn hình, dọn dẹp tệp và tùy chỉnh phím tắt, chuột ngoài.
 
 Hỗ trợ macOS 15 trở lên trên máy Mac dùng Apple Silicon hoặc Intel.
 
@@ -11,6 +11,7 @@ Hỗ trợ macOS 15 trở lên trên máy Mac dùng Apple Silicon hoặc Intel.
 - **Phím tắt:** tùy chỉnh tổ hợp phím cho cửa sổ, Clipboard và hai chế độ chụp màn hình. Dùng nút bánh răng **Cấu hình** để khôi phục phím tắt mặc định.
 - **Chụp màn hình:** chụp màn hình chứa con trỏ hoặc kéo để chọn vùng. Trình chỉnh sửa mở ngay phía trước các ứng dụng đang dùng.
 - **Chỉnh sửa và chia sẻ ảnh:** vẽ, thêm khung, mũi tên hoặc chữ, cắt ảnh, sao chép vào Clipboard, lưu PNG, bỏ ảnh đang mở hoặc tải lên Cloudinary.
+- **Dọn dẹp** cho phép gỡ ứng dụng, tìm cache của công cụ AI, dọn rác macOS trong thư mục người dùng và kiểm tra Thùng rác trước khi xóa.
 - **Chỉ số hệ thống:** xem CPU, RAM và nhiệt độ CPU ở đầu menu. RAM hiển thị theo tỷ lệ **Memory Used / Physical Memory** của Activity Monitor. Nhiệt độ hiển thị khi MacMate đọc được cảm biến.
 - **Cuộn chuột:** bật cuộn mượt, chỉnh tốc độ/độ mượt và đảo chiều bánh xe cuộn của chuột ngoài không phải của Apple.
 - **Mission Control:** bấm đồng thời hai nút trên cùng một chuột ngoài không phải của Apple. Trackpad và chuột Apple dùng thao tác mặc định của macOS.
@@ -29,8 +30,20 @@ Nếu macOS cảnh báo ứng dụng tải từ Internet, mở **System Settings
 
 - **Trợ năng (Accessibility):** cần cho phím tắt toàn cục, quản lý cửa sổ, cuộn chuột và tổ hợp chuột mở Mission Control.
 - **Ghi màn hình (Screen Recording):** cần để chụp ảnh màn hình và hiển thị ảnh xem trước cửa sổ trong trình chuyển đổi Alt-Tab. MacMate chỉ chụp ảnh tĩnh.
+- **Truy cập toàn bộ ổ đĩa (Full Disk Access)** có thể cần để đọc Thùng rác và các vị trí dữ liệu được macOS bảo vệ. Nếu MacMate báo thiếu quyền, bật quyền trong **System Settings → Privacy & Security → Full Disk Access**, rồi mở lại MacMate.
 
 Mở nút bánh răng **Cấu hình → Quyền macOS** để xem trạng thái, mở phần cấp quyền trong **System Settings → Privacy & Security** hoặc bấm **Kiểm tra lại**.
+
+## Dọn dẹp
+
+Mở **Dọn dẹp** từ biểu tượng MacMate trên thanh menu, rồi chọn chế độ phù hợp.
+
+- **Gỡ app** hiển thị ứng dụng trong `/Applications` và `~/Applications`, cùng dung lượng ước tính. Chọn app để xem cache, tùy chọn và dữ liệu đi kèm tại các vị trí đã biết. Cache được chọn sẵn. Bạn tự chọn nếu muốn chuyển cả hồ sơ hoặc dữ liệu ứng dụng vào Thùng rác. Với app do tài khoản quản trị hệ thống sở hữu, MacMate hướng dẫn xóa vĩnh viễn bằng Finder.
+- **Cache AI** tìm cache tại các vị trí đã biết của ChatGPT, Codex, Claude, Cursor, Windsurf và GitHub Copilot. Các mục bạn chọn sẽ được chuyển vào Thùng rác.
+- **Rác hệ thống** tìm cache macOS đã biết và báo cáo chẩn đoán cũ hơn 7 ngày trong thư mục người dùng. Bạn chọn từng mục cần chuyển vào Thùng rác.
+- **Thùng rác** quét `~/.Trash` của tài khoản hiện tại. Kiểm tra danh sách và xác nhận trước khi xóa vĩnh viễn. Nếu nội dung một thư mục thay đổi sau khi quét, hãy quét lại trước khi xóa. Tệp thêm sau lần quét được giữ lại.
+
+MacMate giới hạn thao tác ở các vị trí được phép, giữ lại tệp được macOS bảo vệ và giữ nguyên đích của liên kết tượng trưng khi xóa. Dung lượng hiển thị là tổng kích thước tệp ước tính của các mục đã chọn.
 
 ## Chụp và chia sẻ ảnh
 
