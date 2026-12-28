@@ -127,6 +127,29 @@ private func eventTapCallback(
         break
     }
 
+    let shortcutAction: ShortcutAction?
+    if type == .keyDown {
+        if MainActor.assumeIsolated({ KeyRecorderView.isCapturingShortcut }) {
+            return Unmanaged.passRetained(event)
+        }
+        let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+        if keyCode == 53, MainActor.assumeIsolated({ ScreenshotController.shared.cancelSelection() }) {
+            return nil
+        }
+        shortcutAction = ShortcutRegistry.action(keyCode: keyCode, flags: event.flags)
+        if shortcutAction == .screenshotDisplay || shortcutAction == .screenshotRegion {
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                let pointer = NSEvent.mouseLocation
+                DispatchQueue.main.async {
+                    ScreenshotController.shared.begin(selectRegion: shortcutAction == .screenshotRegion, at: pointer)
+                }
+            }
+            return nil
+        }
+    } else {
+        shortcutAction = nil
+    }
+
     // 4. AltTab Window Switching
     if gIsAltTabEnabled {
         if type == .flagsChanged {
@@ -148,7 +171,6 @@ private func eventTapCallback(
             let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
             let flags = event.flags
 
-            let shortcutAction = ShortcutRegistry.action(keyCode: UInt16(keyCode), flags: flags)
             if gIsAltTabEnabled,
                shortcutAction == .altTabNext || shortcutAction == .altTabPrevious {
                 let holdMask = flags.intersection([.maskCommand, .maskAlternate, .maskControl])
@@ -184,7 +206,7 @@ private func eventTapCallback(
                 case .movePreviousDisplay:
                     DispatchQueue.main.async { WindowSnapManager.shared.moveActiveWindowToDisplay(isNext: false) }
                     return nil
-                case .altTabNext, .altTabPrevious, .clipboardHUD:
+                case .altTabNext, .altTabPrevious, .clipboardHUD, .screenshotDisplay, .screenshotRegion:
                     break
                 }
             }

@@ -12,6 +12,8 @@ public enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case snapCenter
     case moveNextDisplay
     case movePreviousDisplay
+    case screenshotDisplay
+    case screenshotRegion
 
     public var id: String { rawValue }
 
@@ -26,6 +28,8 @@ public enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .snapCenter: return "Chia cửa sổ: Căn giữa"
         case .moveNextDisplay: return "Chuyển cửa sổ sang màn hình kế tiếp"
         case .movePreviousDisplay: return "Chuyển cửa sổ sang màn hình trước"
+        case .screenshotDisplay: return "Chụp toàn màn hình"
+        case .screenshotRegion: return "Chụp vùng chọn"
         }
     }
 }
@@ -161,7 +165,9 @@ public final class ShortcutManager: ObservableObject {
         .snapMaximize: ShortcutBinding(keyCode: 126, modifierFlags: CGEventFlags.maskControl.rawValue | CGEventFlags.maskAlternate.rawValue),
         .snapCenter: ShortcutBinding(keyCode: 125, modifierFlags: CGEventFlags.maskControl.rawValue | CGEventFlags.maskAlternate.rawValue),
         .moveNextDisplay: ShortcutBinding(keyCode: 124, modifierFlags: CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskCommand.rawValue),
-        .movePreviousDisplay: ShortcutBinding(keyCode: 123, modifierFlags: CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskCommand.rawValue)
+        .movePreviousDisplay: ShortcutBinding(keyCode: 123, modifierFlags: CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskCommand.rawValue),
+        .screenshotDisplay: ShortcutBinding(keyCode: 20, modifierFlags: CGEventFlags.maskControl.rawValue | CGEventFlags.maskShift.rawValue, isEnabled: false),
+        .screenshotRegion: ShortcutBinding(keyCode: 21, modifierFlags: CGEventFlags.maskControl.rawValue | CGEventFlags.maskShift.rawValue, isEnabled: false)
     ]
 }
 

@@ -21,11 +21,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Initialize Popover
         let pop = NSPopover()
-        pop.contentSize = NSSize(width: 390, height: 570)
         pop.behavior = .transient
         let hostingController = NSHostingController(rootView: MainView())
-        hostingController.sizingOptions = []
+        hostingController.sizingOptions = [.preferredContentSize]
         pop.contentViewController = hostingController
+        pop.contentSize = MainView.menuSize
         self.popover = pop
 
         // Initialize Status Item
@@ -60,13 +60,13 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidChangeScreenParameters(_ notification: Notification) {
         SmoothScrollEngine.shared.stopMotion()
+        ScreenshotController.shared.cancelSelection()
     }
 
     /// Cửa sổ xem trước UI khi đặt `MACMATE_PREVIEW=1` (dùng để chụp/kiểm tra layout).
     /// `MACMATE_PREVIEW_OUT=/path.png` render thẳng ra PNG (không cần quyền chụp màn hình).
     private func showPreviewWindow() {
         let view = MainView()
-            .frame(width: 390, height: 570)
 
         if let out = ProcessInfo.processInfo.environment["MACMATE_PREVIEW_OUT"], !out.isEmpty {
             let renderer = ImageRenderer(content: view)
@@ -82,7 +82,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 390, height: 570),
+            contentRect: NSRect(origin: .zero, size: MainView.menuSize),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -104,6 +104,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }
+    }
+
+    func closePopover() {
+        guard let popover, popover.isShown else { return }
+        let animates = popover.animates
+        popover.animates = false
+        popover.close()
+        popover.animates = animates
     }
 }
 

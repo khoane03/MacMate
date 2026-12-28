@@ -20,6 +20,18 @@ struct ShortcutsTabView: View {
                 case .mouse:
                     ScrollSettingsCard()
                     MouseChordCard()
+                case .screenshot:
+                    ScreenshotSettingsCard()
+                    SettingsCard(
+                        title: "Cloudinary",
+                        subtitle: "Tải ảnh chụp lên tài khoản của bạn và sao chép liên kết.",
+                        icon: "icloud.and.arrow.up",
+                        tint: .blue
+                    ) {
+                        CloudinaryControls()
+                    } content: {
+                        EmptyView()
+                    }
                 }
 
                 // Global Restore Defaults Card
@@ -390,8 +402,50 @@ private struct SettingsCard<Control: View, Content: View>: View {
 
 // MARK: - Shortcut Binding Row Component
 
+private struct ScreenshotSettingsCard: View {
+    @ObservedObject private var settings = ScreenshotSettings.shared
+
+    var body: some View {
+        SettingsCard(
+            title: "Chụp màn hình",
+            subtitle: "Chụp màn hình chứa con trỏ hoặc kéo để chọn vùng",
+            icon: "camera.viewfinder",
+            tint: .blue
+        ) {
+            Button("Quyền chụp") { ScreenshotController.shared.requestPermission() }
+                .buttonStyle(.link)
+        } content: {
+            ShortcutBindingRow(action: .screenshotDisplay, canRecordWhileDisabled: true)
+            ShortcutBindingRow(action: .screenshotRegion, canRecordWhileDisabled: true)
+            Divider()
+            HStack {
+                Button("Chụp toàn màn hình") { ScreenshotController.shared.begin(selectRegion: false) }
+                Button("Chụp vùng") { ScreenshotController.shared.begin(selectRegion: true) }
+            }
+            Divider()
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Thư mục lưu PNG")
+                    Text(settings.folderPath)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .help(settings.folderPath)
+                }
+                Spacer()
+                Button("Chọn…") { settings.chooseFolder() }
+            }
+            if let error = settings.folderError {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+    }
+}
+
 private struct ShortcutBindingRow: View {
     let action: ShortcutAction
+    var canRecordWhileDisabled = false
     @ObservedObject private var shortcuts = ShortcutManager.shared
 
     var body: some View {
@@ -412,7 +466,7 @@ private struct ShortcutBindingRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             KeyRecorderView(binding: binding) { shortcuts.setBinding($0, for: action) }
-                .disabled(!binding.isEnabled)
+                .disabled(!binding.isEnabled && !canRecordWhileDisabled)
         }
         .frame(minHeight: 28)
     }

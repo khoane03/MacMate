@@ -2,6 +2,13 @@ import AppKit
 import SwiftUI
 
 public struct KeyRecorderView: View {
+    @MainActor fileprivate static weak var captureView: NSView?
+
+    @MainActor static var isCapturingShortcut: Bool {
+        guard let captureView, let window = captureView.window else { return false }
+        return window.isKeyWindow && window.firstResponder === captureView
+    }
+
     let binding: ShortcutBinding
     let onRecord: (ShortcutBinding) -> Bool
     @State private var isRecording = false
@@ -74,7 +81,12 @@ private struct ShortcutCaptureField: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            window?.makeFirstResponder(self)
+            if let window {
+                KeyRecorderView.captureView = self
+                window.makeFirstResponder(self)
+            } else if KeyRecorderView.captureView === self {
+                KeyRecorderView.captureView = nil
+            }
         }
 
         override func draw(_ dirtyRect: NSRect) {
