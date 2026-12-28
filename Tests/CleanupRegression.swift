@@ -19,9 +19,27 @@ struct CleanupRegression {
         let home = scratch.appending(path: "Home")
         let apps = scratch.appending(path: "Applications")
         let service = CleanupService(home: home, applications: apps)
+        try await checkTrashPermission(home: home, service: service)
         try await checkTrash(home: home, service: service)
         try await checkAppData(home: home, apps: apps, service: service)
         print("Cleanup regression checks passed")
+    }
+
+    private static func checkTrashPermission(home: URL, service: CleanupService) async throws {
+        let trash = home.appending(path: ".Trash")
+        try check(await service.trashAccess() == .unavailable, "A missing Trash should have an unknown access status")
+        try files.createDirectory(at: trash, withIntermediateDirectories: true)
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: trash.path)
+        defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: trash.path) }
+
+        try check(await service.trashAccess() == .denied, "An unreadable Trash should report denied access")
+        let denied = await service.trashPlan()
+        try check(denied.trashAccessDenied && denied.items.isEmpty, "Permission failure should prompt the user")
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: trash.path)
+
+        try check(await service.trashAccess() == .available, "A readable empty Trash should report available access")
+        let retried = await service.trashPlan()
+        try check(!retried.trashAccessDenied && retried.items.isEmpty, "An empty accessible Trash should not prompt")
     }
 
     private static func checkTrash(home: URL, service: CleanupService) async throws {

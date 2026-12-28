@@ -36,12 +36,14 @@ struct ConfigurationCards: View {
 private struct PermissionsCard: View {
     @ObservedObject private var keyInterceptor = KeyInterceptor.shared
     @State private var screenRecordingGranted: Bool?
+    @State private var trashAccess: CleanupTrashAccess?
+    private let cleanupService = CleanupService()
     @State private var checkID = 0
 
     var body: some View {
         SettingsCard(
             title: "Quyền macOS",
-            subtitle: "Dùng phím tắt toàn cục, chụp và xem trước cửa sổ.",
+            subtitle: "Dùng phím tắt toàn cục, chụp màn hình và quét Thùng rác.",
             icon: "lock.shield",
             tint: .orange
         ) {
@@ -55,6 +57,9 @@ private struct PermissionsCard: View {
                         NSWorkspace.shared.open(url)
                     }
                 }
+                permissionRow("Truy cập Thùng rác", granted: trashAccess?.granted,
+                              unavailable: trashAccess == .unavailable,
+                              openSettings: CleanupPermissionSettings.openFullDiskAccess)
                 HStack {
                     Spacer()
                     Button("Kiểm tra lại") { checkID += 1 }
@@ -67,14 +72,19 @@ private struct PermissionsCard: View {
             keyInterceptor.refreshAccessibility()
             let granted = await Task.detached(priority: .utility) { CGPreflightScreenCaptureAccess() }.value
             if !Task.isCancelled { screenRecordingGranted = granted }
+            let access = await cleanupService.trashAccess()
+            if !Task.isCancelled { trashAccess = access }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             checkID += 1
         }
     }
 
-    private func permissionRow(_ title: String, granted: Bool?, openSettings: @escaping () -> Void) -> some View {
-        HStack(spacing: 6) {
+    private func permissionRow(
+        _ title: String, granted: Bool?, unavailable: Bool = false, openSettings: @escaping () -> Void
+    ) -> some View {
+        let buttonTitle = granted == false ? "Cấp quyền" : "Cài đặt"
+        return HStack(spacing: 6) {
             Text(title)
             Spacer()
             if let granted {
@@ -82,11 +92,19 @@ private struct PermissionsCard: View {
                       systemImage: granted ? "checkmark.circle.fill" : "exclamationmark.circle")
                     .foregroundStyle(granted ? Color.green : Color.orange)
             } else {
-                Text("Đang kiểm tra").foregroundStyle(.secondary)
+                Text(unavailable ? "Chưa xác định" : "Đang kiểm tra").foregroundStyle(.secondary)
             }
-            Button(granted == true ? "Cài đặt" : "Cấp quyền", action: openSettings)
-                .disabled(granted == nil)
-                .accessibilityLabel("\(granted == true ? "Cài đặt" : "Cấp quyền") \(title)")
+            Button(buttonTitle, action: openSettings)
+                .disabled(granted == nil && !unavailable)
+                .accessibilityLabel("\(buttonTitle) \(title)")
+        }
+    }
+}
+
+enum CleanupPermissionSettings {
+    static func openFullDiskAccess() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
+            NSWorkspace.shared.open(url)
         }
     }
 }

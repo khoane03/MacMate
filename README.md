@@ -30,9 +30,9 @@ Nếu macOS cảnh báo ứng dụng tải từ Internet, mở **System Settings
 
 - **Trợ năng (Accessibility):** cần cho phím tắt toàn cục, quản lý cửa sổ, cuộn chuột và tổ hợp chuột mở Mission Control.
 - **Ghi màn hình (Screen Recording):** cần để chụp ảnh màn hình và hiển thị ảnh xem trước cửa sổ trong trình chuyển đổi Alt-Tab. MacMate chỉ chụp ảnh tĩnh.
-- **Truy cập toàn bộ ổ đĩa (Full Disk Access)** có thể cần để đọc Thùng rác và các vị trí dữ liệu được macOS bảo vệ. Nếu MacMate báo thiếu quyền, bật quyền trong **System Settings → Privacy & Security → Full Disk Access**, rồi mở lại MacMate.
+- **Truy cập toàn bộ ổ đĩa (Full Disk Access)** có thể cần để đọc Thùng rác và các vị trí dữ liệu được macOS bảo vệ. Nếu quét Thùng rác báo thiếu quyền, bấm **Mở cài đặt quyền**, bật MacMate trong **System Settings → Privacy & Security → Full Disk Access**, rồi mở lại ứng dụng.
 
-Mở nút bánh răng **Cấu hình → Quyền macOS** để xem trạng thái, mở phần cấp quyền trong **System Settings → Privacy & Security** hoặc bấm **Kiểm tra lại**.
+Mở nút bánh răng **Cấu hình → Quyền macOS** để xem trạng thái Trợ năng, Ghi màn hình và Truy cập Thùng rác, mở phần cấp quyền trong **System Settings → Privacy & Security** hoặc bấm **Kiểm tra lại**.
 
 ## Dọn dẹp
 

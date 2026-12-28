@@ -19,6 +19,20 @@ enum CleanupMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum CleanupTrashAccess: Sendable {
+    case available
+    case denied
+    case unavailable
+
+    var granted: Bool? {
+        switch self {
+        case .available: return true
+        case .denied: return false
+        case .unavailable: return nil
+        }
+    }
+}
+
 struct CleanupApp: Identifiable, Sendable {
     let url: URL
     let bundleID: String
@@ -47,6 +61,7 @@ struct CleanupPlan: Sendable {
     var items: [CleanupItem]
     var notices: [String] = []
     var trashSnapshots: [URL: CleanupTrashSnapshot] = [:]
+    var trashAccessDenied = false
     var needsFinder = false
 }
 
@@ -226,6 +241,17 @@ actor CleanupService {
         return plan
     }
 
+    func trashAccess() -> CleanupTrashAccess {
+        do {
+            try withPersonalDirectory(trash, CleanupFileSystem.checkReadableDirectory)
+            return .available
+        } catch let error as CleanupError where error.isPermissionDenied {
+            return .denied
+        } catch {
+            return .unavailable
+        }
+    }
+
     func trashPlan() -> CleanupPlan {
         var plan = CleanupPlan(mode: .trash, app: nil, items: [])
         do {
@@ -254,7 +280,7 @@ actor CleanupService {
         } catch let error as CleanupError where error.isMissing {
             return plan
         } catch let error as CleanupError where error.isPermissionDenied {
-            plan.notices.append("macOS chưa cho phép đọc Thùng rác. Có thể cấp quyền Truy cập toàn bộ ổ đĩa cho MacMate trong Cài đặt hệ thống rồi mở lại ứng dụng.")
+            plan.trashAccessDenied = true
         } catch {
             plan.notices.append("Không đọc được Thùng rác. \(error.localizedDescription)")
         }
