@@ -4,10 +4,12 @@ import AppKit
 // MARK: - App Delegate
 
 @MainActor
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
     private var previewWindow: NSWindow?
+    private let navigation = MainMenuNavigation()
+    private let metrics = SystemMetrics()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Menu bar only app (no Dock icon)
@@ -22,7 +24,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Initialize Popover
         let pop = NSPopover()
         pop.behavior = .transient
-        let hostingController = NSHostingController(rootView: MainView())
+        pop.delegate = self
+        let hostingController = NSHostingController(rootView: MainView(navigation: navigation, metrics: metrics))
         hostingController.sizingOptions = [.preferredContentSize]
         pop.contentViewController = hostingController
         pop.contentSize = MainView.menuSize
@@ -66,7 +69,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     /// Cửa sổ xem trước UI khi đặt `MACMATE_PREVIEW=1` (dùng để chụp/kiểm tra layout).
     /// `MACMATE_PREVIEW_OUT=/path.png` render thẳng ra PNG (không cần quyền chụp màn hình).
     private func showPreviewWindow() {
-        let view = MainView()
+        let view = MainView(navigation: navigation, metrics: metrics)
 
         if let out = ProcessInfo.processInfo.environment["MACMATE_PREVIEW_OUT"], !out.isEmpty {
             let renderer = ImageRenderer(content: view)
@@ -92,18 +95,37 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         previewWindow = window
+        metrics.start()
         NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc func togglePopover() {
-        guard let button = statusItem.button else { return }
+        guard let popover else { return }
 
         if popover.isShown {
             popover.performClose(nil)
         } else {
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+            showPopover()
         }
+    }
+
+    func openConfiguration() {
+        navigation.selectedTab = .configuration
+        showPopover()
+    }
+
+    private func showPopover() {
+        guard let popover, !popover.isShown, let button = statusItem?.button else { return }
+        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    func popoverDidShow(_ notification: Notification) {
+        metrics.start()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        metrics.stop()
     }
 
     func closePopover() {

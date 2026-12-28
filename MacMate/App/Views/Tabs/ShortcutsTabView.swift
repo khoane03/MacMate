@@ -9,8 +9,6 @@ struct ShortcutsTabView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 14) {
-                AccessibilityBanner()
-
                 switch selectedTab {
                 case .window:
                     WindowSwitchCard(manager: windowManager)
@@ -22,81 +20,13 @@ struct ShortcutsTabView: View {
                     MouseChordCard()
                 case .screenshot:
                     ScreenshotSettingsCard()
-                    SettingsCard(
-                        title: "Cloudinary",
-                        subtitle: "Tải ảnh chụp lên tài khoản của bạn và sao chép liên kết.",
-                        icon: "icloud.and.arrow.up",
-                        tint: .blue
-                    ) {
-                        CloudinaryControls()
-                    } content: {
-                        EmptyView()
-                    }
+                case .configuration:
+                    ConfigurationCards()
                 }
-
-                // Global Restore Defaults Card
-                RestoreDefaultsFooter()
             }
             .padding(14)
             .frame(maxWidth: .infinity)
         }
-    }
-}
-
-// MARK: - Accessibility Banner
-
-private struct AccessibilityBanner: View {
-    @ObservedObject private var keyInterceptor = KeyInterceptor.shared
-
-    var body: some View {
-        if !keyInterceptor.hasAccessibility {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
-                    .font(.system(size: 18))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Cần cấp quyền Trợ năng")
-                        .font(.system(size: 12.5, weight: .semibold))
-                    Text("Bật MacMate trong Cài đặt hệ thống để dùng phím tắt và điều khiển cửa sổ.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("Mở cài đặt quyền") { keyInterceptor.requestAccessibility() }
-                        .font(.system(size: 11, weight: .semibold))
-                        .buttonStyle(.link)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .macMateCard(padding: 12, tint: .orange)
-        }
-    }
-}
-
-// MARK: - Restore Defaults Footer
-
-private struct RestoreDefaultsFooter: View {
-    private let shortcuts = ShortcutManager.shared
-
-    var body: some View {
-        HStack {
-            Spacer()
-            Button {
-                shortcuts.restoreDefaults()
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "arrow.counterclockwise")
-                        .font(.system(size: 10))
-                    Text("Khôi phục phím tắt mặc định")
-                        .font(.system(size: 11, weight: .medium))
-                }
-                .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.plain)
-            .help("Khôi phục tất cả phím tắt mặc định của MacMate")
-            Spacer()
-        }
-        .padding(.vertical, 4)
     }
 }
 
@@ -123,28 +53,6 @@ private struct WindowSwitchCard: View {
                     ShortcutHint(key: "Q", label: "Thoát ứng dụng")
                 }
                 .padding(.vertical, 3)
-
-                if !manager.hasScreenRecording {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "camera.viewfinder")
-                            .foregroundStyle(.cyan)
-                            .font(.system(size: 14))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Cần quyền Ghi màn hình")
-                                .font(.system(size: 11, weight: .semibold))
-                            Text("Cấp quyền để MacMate hiển thị hình ảnh thu nhỏ thực tế của các cửa sổ.")
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.secondary)
-                            Button("Cấp quyền ghi màn hình") {
-                                manager.requestScreenRecordingPermission()
-                            }
-                            .font(.system(size: 10.5, weight: .semibold))
-                            .buttonStyle(.link)
-                        }
-                    }
-                    .padding(10)
-                    .background(Color.cyan.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
             }
         }
     }
@@ -355,7 +263,7 @@ private struct ScrollSettingsCard: View {
 
 // MARK: - Reusable Settings Card Container
 
-private struct SettingsCard<Control: View, Content: View>: View {
+struct SettingsCard<Control: View, Content: View>: View {
     let title: String
     let subtitle: String
     let icon: String
@@ -412,16 +320,13 @@ private struct ScreenshotSettingsCard: View {
             icon: "camera.viewfinder",
             tint: .blue
         ) {
-            Button("Quyền chụp") { ScreenshotController.shared.requestPermission() }
-                .buttonStyle(.link)
-        } content: {
-            ShortcutBindingRow(action: .screenshotDisplay, canRecordWhileDisabled: true)
-            ShortcutBindingRow(action: .screenshotRegion, canRecordWhileDisabled: true)
-            Divider()
             HStack {
                 Button("Chụp toàn màn hình") { ScreenshotController.shared.begin(selectRegion: false) }
                 Button("Chụp vùng") { ScreenshotController.shared.begin(selectRegion: true) }
             }
+        } content: {
+            ShortcutBindingRow(action: .screenshotDisplay, canRecordWhileDisabled: true)
+            ShortcutBindingRow(action: .screenshotRegion, canRecordWhileDisabled: true)
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 3) {

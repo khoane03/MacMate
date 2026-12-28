@@ -410,15 +410,19 @@ public class KeyInterceptor: ObservableObject {
         guard permissionTimer == nil else { return }
         permissionTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.checkAccessibilityPermission()
+                self?.refreshAccessibility()
             }
         }
     }
 
-    private func checkAccessibilityPermission() {
+    func refreshAccessibility() {
         let trusted = AXIsProcessTrusted()
-        hasAccessibility = trusted
-        guard trusted else { return }
+        if hasAccessibility != trusted { hasAccessibility = trusted }
+        guard trusted else {
+            if eventTap != nil { stop() }
+            startPermissionMonitoring()
+            return
+        }
         permissionTimer?.invalidate()
         permissionTimer = nil
         if eventTap == nil {

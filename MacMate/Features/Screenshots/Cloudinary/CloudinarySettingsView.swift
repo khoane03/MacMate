@@ -52,20 +52,3 @@ struct CloudinaryControls: View {
         preset = settings.configuration?.uploadPreset ?? ""
     }
 }
-
-struct CloudinarySetupView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Cloudinary").font(.headline)
-            CloudinaryControls()
-            HStack {
-                Spacer()
-                Button("Xong") { dismiss() }
-            }
-        }
-        .padding(20)
-        .frame(width: 380)
-    }
-}

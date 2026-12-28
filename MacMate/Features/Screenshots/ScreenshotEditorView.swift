@@ -50,7 +50,6 @@ struct ScreenshotEditorView: View {
     @State private var exportResult: ExportResult?
     @State private var exportTask: Task<Void, Never>?
     @State private var uploadState: UploadState?
-    @State private var showingCloudinarySetup = false
     @State private var confirmingDiscard = false
     @FocusState private var captionFocused: Bool
 
@@ -80,9 +79,6 @@ struct ScreenshotEditorView: View {
         .alert("Xóa ảnh đang mở?", isPresented: $confirmingDiscard) {
             Button("Giữ ảnh", role: .cancel) {}
             Button("Xóa ảnh", role: .destructive, action: closeEditor)
-        }
-        .sheet(isPresented: $showingCloudinarySetup) {
-            CloudinarySetupView()
         }
         .onDisappear {
             if uploadState != nil { cancelUpload() }
@@ -508,7 +504,7 @@ struct ScreenshotEditorView: View {
     private func uploadToCloudinary() {
         guard !exporting else { return }
         guard let configuration = CloudinarySettings.shared.configuration else {
-            showingCloudinarySetup = true
+            MacMateMain.delegate.openConfiguration()
             return
         }
 

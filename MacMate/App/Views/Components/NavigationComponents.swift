@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct MacMateHeader: View {
+    @ObservedObject var metrics: SystemMetrics
+    let showingConfiguration: Bool
+    let toggleConfiguration: () -> Void
+
     var body: some View {
         HStack(spacing: 10) {
             ZStack {
@@ -31,12 +35,32 @@ struct MacMateHeader: View {
                     .padding(.vertical, 2)
                     .background(Capsule().fill(Color.green.opacity(0.12)))
                 }
-                Text("Cửa sổ · Clipboard · Cuộn chuột")
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 7) {
+                    Text("CPU \(formatted(metrics.snapshot.cpu, unit: "%"))")
+                        .help("Mức sử dụng CPU toàn máy")
+                    Text("RAM \(formatted(metrics.snapshot.memory, unit: "%"))")
+                        .help("Memory Used / Physical Memory trong Activity Monitor")
+                    Label(formatted(metrics.snapshot.temperature, unit: " °C"), systemImage: "thermometer.medium")
+                        .help(metrics.snapshot.temperature == nil ? "Không đọc được cảm biến nhiệt độ CPU" : "Nhiệt độ CPU")
+                }
+                .font(.system(size: 10, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
             }
 
             Spacer()
+
+            Button(action: toggleConfiguration) {
+                Image(systemName: MainTab.configuration.icon)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(showingConfiguration ? Color.accentColor : .secondary)
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(showingConfiguration ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.06)))
+            }
+            .buttonStyle(.plain)
+            .help(MainTab.configuration.title)
+            .accessibilityLabel(MainTab.configuration.title)
+            .accessibilityAddTraits(showingConfiguration ? .isSelected : [])
 
             Button {
                 NSApplication.shared.terminate(nil)
@@ -52,6 +76,10 @@ struct MacMateHeader: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+    }
+
+    private func formatted(_ value: Int?, unit: String) -> String {
+        (value.map(String.init) ?? "—") + unit
     }
 }
 

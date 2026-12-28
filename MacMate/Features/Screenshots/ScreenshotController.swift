@@ -58,16 +58,6 @@ final class ScreenshotController: NSObject, NSWindowDelegate {
         return true
     }
 
-    func requestPermission() {
-        Task {
-            let granted = await Task.detached { CGPreflightScreenCaptureAccess() }.value
-            if !granted { _ = CGRequestScreenCaptureAccess() }
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                NSWorkspace.shared.open(url)
-            }
-        }
-    }
-
     private func capture(on screen: NSScreen, displayID: CGDirectDisplayID, region: CGRect?, excluding windowID: CGWindowID?) {
         isCapturing = true
         let displaySize = screen.frame.size
@@ -137,7 +127,7 @@ final class ScreenshotController: NSObject, NSWindowDelegate {
         let alert = NSAlert()
         alert.messageText = error.localizedDescription
         if case ScreenshotError.permission = error {
-            alert.addButton(withTitle: "Mở cài đặt")
+            alert.addButton(withTitle: "Mở Cấu hình")
             alert.addButton(withTitle: "Đóng")
         } else {
             alert.addButton(withTitle: "Đóng")
@@ -145,7 +135,7 @@ final class ScreenshotController: NSObject, NSWindowDelegate {
         NSApp.activate()
         let response = alert.runModal()
         if case ScreenshotError.permission = error, response == .alertFirstButtonReturn {
-            requestPermission()
+            MacMateMain.delegate.openConfiguration()
         }
     }
 }

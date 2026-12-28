@@ -124,7 +124,6 @@ public class WindowManager: ObservableObject {
     @Published public var windows: [WindowItem] = []
     @Published public var selectedIndex: Int = 0
     @Published public var isVisible: Bool = false
-    @Published public var hasScreenRecording: Bool = false
     @Published public var isAltTabEnabled: Bool = true {
         didSet {
             UserDefaults.standard.set(isAltTabEnabled, forKey: "alttab_enabled")
@@ -147,20 +146,11 @@ public class WindowManager: ObservableObject {
             self.isAltTabEnabled = true
         }
         gIsAltTabEnabled = self.isAltTabEnabled
-        self.hasScreenRecording = CGPreflightScreenCaptureAccess()
-    }
-
-    public func requestScreenRecordingPermission() {
-        _ = CGRequestScreenCaptureAccess()
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
-        }
     }
 
     // MARK: - True MRU Window Enumeration (AltTab Genuine Z-Order Logic)
 
     public func refreshWindows() {
-        self.hasScreenRecording = CGPreflightScreenCaptureAccess()
         let myPID = ProcessInfo.processInfo.processIdentifier
 
         // 1. Pre-fetch AXWindows and map them by their CGWindowID
