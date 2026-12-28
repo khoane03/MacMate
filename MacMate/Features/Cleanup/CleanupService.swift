@@ -65,10 +65,16 @@ struct CleanupPlan: Sendable {
     var needsFinder = false
 }
 
+enum CleanupPermissionHint: Hashable, Sendable {
+    case fullDiskAccess
+    case appManagement
+}
+
 struct CleanupResult: Sendable {
     var completed = 0
     var failures: [String] = []
     var needsFinder = false
+    var permissionHints: Set<CleanupPermissionHint> = []
 }
 
 actor CleanupService {
@@ -346,9 +352,18 @@ actor CleanupService {
                 }
                 result.completed += 1
             } catch {
-                let message = (error as? CleanupError)?.isPermissionDenied == true
-                    ? "macOS từ chối thao tác. Kiểm tra quyền truy cập của MacMate trong Cài đặt hệ thống."
-                    : error.localizedDescription
+                var message = error.localizedDescription
+                if let error = error as? CleanupError, error.isPermissionDenied {
+                    if trashAccess() == .denied {
+                        message = "MacMate chưa có quyền truy cập Thùng rác."
+                        result.permissionHints.insert(.fullDiskAccess)
+                    } else if plan.app?.id == item.id, case .inaccessible(EPERM) = error {
+                        message = "macOS chặn chuyển ứng dụng vào Thùng rác. Kiểm tra quyền Quản lý ứng dụng của MacMate."
+                        result.permissionHints.insert(.appManagement)
+                    } else if plan.app?.id == item.id, case .inaccessible(EACCES) = error {
+                        message = "macOS từ chối ghi khi chuyển ứng dụng. Kiểm tra quyền của thư mục chứa app và Thùng rác."
+                    }
+                }
                 result.failures.append("\(item.url.path). \(message)")
                 // Leave associated data in place when the bundle could not be moved.
                 if plan.app?.id == item.id { break }

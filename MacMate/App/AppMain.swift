@@ -42,11 +42,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             }
             button.action = #selector(togglePopover)
             button.target = self
+            button.toolTip = "MacMate"
+            button.setAccessibilityLabel("MacMate")
         }
 
         // Start global shortcuts and the external mouse-wheel engine.
         _ = SmoothScrollManager.shared
         _ = ShortcutManager.shared
+        _ = VietnameseInput.shared
         KeyInterceptor.shared.start()
 
         // Eagerly initialize Clipboard Manager

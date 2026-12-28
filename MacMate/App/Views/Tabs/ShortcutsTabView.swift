@@ -6,6 +6,7 @@ struct ShortcutsTabView: View {
     let windowManager: WindowManager
     let clipboardManager: ClipboardManager
     let cleanup: CleanupModel
+    let openConfiguration: () -> Void
 
     var body: some View {
         if selectedTab == .cleanup {
@@ -29,6 +30,8 @@ struct ShortcutsTabView: View {
                     MouseChordCard()
                 case .screenshot:
                     ScreenshotSettingsCard()
+                case .vietnameseInput:
+                    VietnameseInputSettings(openConfiguration: openConfiguration)
                 case .cleanup:
                     EmptyView()
                 case .configuration:
@@ -359,7 +362,7 @@ private struct ScreenshotSettingsCard: View {
     }
 }
 
-private struct ShortcutBindingRow: View {
+struct ShortcutBindingRow: View {
     let action: ShortcutAction
     var canRecordWhileDisabled = false
     @ObservedObject private var shortcuts = ShortcutManager.shared
