@@ -1,9 +1,12 @@
+import Combine
 import SwiftUI
 
 public enum MainTab: String, CaseIterable, Identifiable {
     case window = "Cửa sổ"
     case clipboard = "Clipboard"
     case mouse = "Chuột"
+    case screenshot = "Chụp ảnh"
+    case configuration = "Cấu hình"
 
     public var id: String { rawValue }
 
@@ -14,23 +17,44 @@ public enum MainTab: String, CaseIterable, Identifiable {
         case .window: return "macwindow.on.rectangle"
         case .clipboard: return "doc.on.clipboard.fill"
         case .mouse: return "computermouse.fill"
+        case .screenshot: return "camera.viewfinder"
+        case .configuration: return "gearshape"
         }
     }
 }
 
+@MainActor
+final class MainMenuNavigation: ObservableObject {
+    @Published var selectedTab: MainTab = .window
+}
+
+@MainActor
 public struct MainView: View {
+    static let menuSize = CGSize(width: 390, height: 570)
+
     private let snapManager = WindowSnapManager.shared
     private let windowManager = WindowManager.shared
     private let clipboardManager = ClipboardManager.shared
 
-    @State private var selectedTab: MainTab = .window
+    @ObservedObject private var navigation: MainMenuNavigation
+    private let metrics: SystemMetrics
+    private var selectedTab: MainTab { navigation.selectedTab }
 
-    public init() {}
+    public init() {
+        self.init(navigation: MainMenuNavigation(), metrics: SystemMetrics())
+    }
+
+    init(navigation: MainMenuNavigation, metrics: SystemMetrics) {
+        self.navigation = navigation
+        self.metrics = metrics
+    }
 
     public var body: some View {
         VStack(spacing: 0) {
             // App Header
-            MacMateHeader()
+            MacMateHeader(metrics: metrics, showingConfiguration: selectedTab == .configuration) {
+                navigation.selectedTab = selectedTab == .configuration ? .window : .configuration
+            }
 
             // Segmented Navigation Tabs
             tabBar
@@ -46,27 +70,33 @@ public struct MainView: View {
                 windowManager: windowManager,
                 clipboardManager: clipboardManager
             )
+            .id(selectedTab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider().opacity(0.15)
+
+            MacMateFooter()
         }
-        .frame(width: 390, height: 570)
+        .frame(width: Self.menuSize.width, height: Self.menuSize.height)
         .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private var tabBar: some View {
         HStack(spacing: 4) {
-            ForEach(MainTab.allCases) { tab in
+            ForEach(MainTab.allCases.filter { $0 != .configuration }) { tab in
                 Button {
-                    withAnimation(.easeInOut(duration: 0.16)) {
-                        selectedTab = tab
-                    }
+                    navigation.selectedTab = tab
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: tab.icon)
                             .font(.system(size: 11, weight: selectedTab == tab ? .semibold : .regular))
+                            .fixedSize()
                         Text(tab.title)
                             .font(.system(size: 11.5, weight: selectedTab == tab ? .bold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(minWidth: 0, maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -80,6 +110,7 @@ public struct MainView: View {
                     .shadow(color: selectedTab == tab ? Color.black.opacity(0.04) : Color.clear, radius: 2, y: 1)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
             }
         }
         .padding(3)

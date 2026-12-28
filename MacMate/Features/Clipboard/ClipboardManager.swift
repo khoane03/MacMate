@@ -48,6 +48,7 @@ public struct ClipItem: Identifiable, Codable, Equatable, Sendable {
     public var rtfData: Data?
     public var imageData: Data?
     public var imageFileName: String?
+    var originalImageFileName: String? = nil
     public var fileURLs: [String]?
     public var colorHex: String?
     public var sourceAppName: String?
@@ -56,7 +57,7 @@ public struct ClipItem: Identifiable, Codable, Equatable, Sendable {
     public var isPinned: Bool
 
     private enum CodingKeys: String, CodingKey {
-        case id, type, title, detail, plainText, rtfData, imageData, imageFileName
+        case id, type, title, detail, plainText, rtfData, imageData, imageFileName, originalImageFileName
         case fileURLs, colorHex, sourceAppName, sourceBundleID, timestamp, isPinned
     }
 
@@ -102,6 +103,7 @@ public struct ClipItem: Identifiable, Codable, Equatable, Sendable {
         rtfData = try container.decodeIfPresent(Data.self, forKey: .rtfData)
         imageData = try container.decodeIfPresent(Data.self, forKey: .imageData)
         imageFileName = try container.decodeIfPresent(String.self, forKey: .imageFileName)
+        originalImageFileName = try container.decodeIfPresent(String.self, forKey: .originalImageFileName)
         fileURLs = try container.decodeIfPresent([String].self, forKey: .fileURLs)
         colorHex = try container.decodeIfPresent(String.self, forKey: .colorHex)
         sourceAppName = try container.decodeIfPresent(String.self, forKey: .sourceAppName)
@@ -118,7 +120,9 @@ public struct ClipItem: Identifiable, Codable, Equatable, Sendable {
         try container.encode(detail, forKey: .detail)
         try container.encodeIfPresent(plainText, forKey: .plainText)
         try container.encodeIfPresent(rtfData, forKey: .rtfData)
+        try container.encodeIfPresent(imageData, forKey: .imageData)
         try container.encodeIfPresent(imageFileName, forKey: .imageFileName)
+        try container.encodeIfPresent(originalImageFileName, forKey: .originalImageFileName)
         try container.encodeIfPresent(fileURLs, forKey: .fileURLs)
         try container.encodeIfPresent(colorHex, forKey: .colorHex)
         try container.encodeIfPresent(sourceAppName, forKey: .sourceAppName)
@@ -220,8 +224,28 @@ public class ClipboardManager: ObservableObject {
     private let storageURL: URL
     private let thumbnailDirectoryURL: URL
     private let storageQueue = DispatchQueue(label: "com.macmate.clipboard-storage", qos: .utility)
+    private let persistedImages = PersistedImages()
     private var saveWorkItem: DispatchWorkItem?
+    private var unsavedImageFiles: Set<String> = []
     private let thumbnailCache = NSCache<NSString, NSData>()
+    private var imageCaptureGeneration = 0
+    private var processingImage = false
+    private var pendingImage: PendingClipboardImage?
+
+    // Initialized when loading history, then accessed only on storageQueue.
+    private final class PersistedImages: @unchecked Sendable {
+        var filenames: Set<String> = []
+    }
+
+    private struct PendingClipboardImage {
+        let data: Data
+        let preservePNG: Bool
+        let fallbackText: ClipItem?
+        let appName: String?
+        let bundleID: String?
+        let timestamp: Date
+        let generation: Int
+    }
 
     private init() {
         // Resolve storage path: ~/Library/Application Support/MacMate/clipboard.json
@@ -311,6 +335,12 @@ public class ClipboardManager: ObservableObject {
     public func stopMonitoring() {
         pollTimer?.invalidate()
         pollTimer = nil
+        invalidateImageCaptures()
+    }
+
+    private func invalidateImageCaptures() {
+        imageCaptureGeneration &+= 1
+        pendingImage = nil
     }
 
     private func checkPasteboard() {
@@ -377,142 +407,148 @@ public class ClipboardManager: ObservableObject {
             }
         }
 
-        // B. Images
-        if let image = NSImage(pasteboard: pb) {
-            let size = image.size
-            if size.width > 2 && size.height > 2 {
-                let thumbnail = image.resized(maxDimension: 200)
-                let tiffData = thumbnail?.tiffRepresentation
-                let bitmap = tiffData.flatMap { NSBitmapImageRep(data: $0) }
-                let jpgData = bitmap?.representation(using: .jpeg, properties: [.compressionFactor: 0.65])
-
-                let title = "Ảnh (\(Int(size.width)) × \(Int(size.height))px)"
-                let detail = "Định dạng ảnh clipboard"
-
-                appendClip(ClipItem(
-                    id: UUID(),
-                    type: .image,
-                    title: title,
-                    detail: detail,
-                    imageData: jpgData,
-                    sourceAppName: appName,
-                    sourceBundleID: bundleID,
-                    timestamp: Date(),
-                    isPinned: false
-                ))
-                return
-            }
-        }
-
-        // C. Colors
-        if let string = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           string.count <= 25,
-           let hexColor = parseHexColor(string) {
-            appendClip(ClipItem(
-                id: UUID(),
-                type: .color,
-                title: hexColor.uppercased(),
-                detail: "Mã màu RGB/Hex",
-                plainText: hexColor,
-                colorHex: hexColor,
-                sourceAppName: appName,
-                sourceBundleID: bundleID,
-                timestamp: Date(),
-                isPinned: false
+        let timestamp = Date()
+        let text = textClip(from: pb, appName: appName, bundleID: bundleID, timestamp: timestamp)
+        if let type = pb.availableType(from: ClipboardImageCapture.imageTypes),
+           let data = pb.data(forType: type) {
+            let preservePNG = type == .png && pb.types?.contains(.macMateScreenshot) == true
+            guard pb.changeCount == currentCount else { return }
+            enqueueImage(PendingClipboardImage(
+                data: data, preservePNG: preservePNG, fallbackText: text, appName: appName,
+                bundleID: bundleID, timestamp: timestamp, generation: imageCaptureGeneration
             ))
-            return
-        }
-
-        // D. URLs
-        if let string = pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           (string.lowercased().hasPrefix("http://") || string.lowercased().hasPrefix("https://")),
-           let url = URL(string: string), url.host != nil {
-            let title = string
-            let detail = url.host ?? "Liên kết web"
-
-            appendClip(ClipItem(
-                id: UUID(),
-                type: .url,
-                title: title,
-                detail: detail,
-                plainText: string,
-                sourceAppName: appName,
-                sourceBundleID: bundleID,
-                timestamp: Date(),
-                isPinned: false
-            ))
-            return
-        }
-
-        // E. Plain & Rich Text
-        if let string = pb.string(forType: .string), !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let lines = string.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            let title = lines.first ?? "Văn bản"
-            let charCount = string.count
-            let lineCount = lines.count
-            let detail = lineCount > 1 ? "\(lineCount) dòng • \(charCount) ký tự" : "\(charCount) ký tự"
-
-            let rtfData = pb.data(forType: .rtf)
-
-            appendClip(ClipItem(
-                id: UUID(),
-                type: rtfData != nil ? .rtf : .text,
-                title: title,
-                detail: detail,
-                plainText: string,
-                rtfData: rtfData,
-                sourceAppName: appName,
-                sourceBundleID: bundleID,
-                timestamp: Date(),
-                isPinned: false
-            ))
-            return
+        } else if let text {
+            appendClip(text)
         }
     }
 
-    private func appendClip(_ item: ClipItem) {
-        var item = item
-        let capturedImageData = item.imageData
-        if item.type == .image, let imageData = item.imageData {
-            let filename = "\(item.id.uuidString).jpg"
-            do {
-                try imageData.write(
-                    to: thumbnailDirectoryURL.appendingPathComponent(filename),
-                    options: .atomic
-                )
-                item.imageFileName = filename
-                thumbnailCache.setObject(imageData as NSData, forKey: filename as NSString)
-                item.imageData = nil
-            } catch {
-                appLog("Failed to save clipboard thumbnail: \(error.localizedDescription)")
-                return
+    private func textClip(
+        from pasteboard: NSPasteboard, appName: String?, bundleID: String?, timestamp: Date
+    ) -> ClipItem? {
+        guard let string = pasteboard.string(forType: .string) else { return nil }
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        if trimmed.count <= 25, let hexColor = parseHexColor(trimmed) {
+            return ClipItem(id: UUID(), type: .color, title: hexColor.uppercased(), detail: "Mã màu RGB/Hex",
+                            plainText: hexColor, colorHex: hexColor, sourceAppName: appName,
+                            sourceBundleID: bundleID, timestamp: timestamp, isPinned: false)
+        }
+        if (trimmed.lowercased().hasPrefix("http://") || trimmed.lowercased().hasPrefix("https://")),
+           let url = URL(string: trimmed), let host = url.host {
+            return ClipItem(id: UUID(), type: .url, title: trimmed, detail: host, plainText: trimmed,
+                            sourceAppName: appName, sourceBundleID: bundleID, timestamp: timestamp, isPinned: false)
+        }
+        let lines = string.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let detail = lines.count > 1 ? "\(lines.count) dòng • \(string.count) ký tự" : "\(string.count) ký tự"
+        let rtfData = pasteboard.data(forType: .rtf)
+        return ClipItem(id: UUID(), type: rtfData == nil ? .text : .rtf, title: lines.first ?? "Văn bản",
+                        detail: detail, plainText: string, rtfData: rtfData, sourceAppName: appName,
+                        sourceBundleID: bundleID, timestamp: timestamp, isPinned: false)
+    }
+
+    private func enqueueImage(_ capture: PendingClipboardImage) {
+        guard !processingImage else {
+            // Keep one pending snapshot so rapid clipboard changes cannot queue full-size images indefinitely.
+            pendingImage = capture
+            return
+        }
+        processingImage = true
+        let directory = thumbnailDirectoryURL
+        let candidates = items.filter { $0.type == .image }
+        storageQueue.async { [weak self] in
+            let prepared = Self.prepareImage(capture, candidates: candidates, directory: directory)
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.processingImage = false
+                if capture.generation == self.imageCaptureGeneration, self.isMonitoringEnabled {
+                    if let prepared {
+                        if let filename = prepared.item.imageFileName {
+                            self.thumbnailCache.setObject(prepared.thumbnail as NSData, forKey: filename as NSString,
+                                                          cost: prepared.thumbnail.count)
+                        }
+                        self.unsavedImageFiles.formUnion(Self.imageFiles(for: [prepared.item]))
+                        self.appendClip(prepared.item, matchingImage: prepared.duplicate, inCaptureOrder: true)
+                    } else if let text = capture.fallbackText {
+                        self.appendClip(text, inCaptureOrder: true)
+                    }
+                }
+                if let prepared, !self.items.contains(where: { $0.id == prepared.item.id }) {
+                    let filenames = Self.imageFiles(for: [prepared.item])
+                    self.unsavedImageFiles.subtract(filenames)
+                    self.storageQueue.async { Self.removeImageFiles(filenames, in: directory) }
+                }
+                if let pending = self.pendingImage {
+                    self.pendingImage = nil
+                    self.enqueueImage(pending)
+                }
             }
         }
+    }
 
-        // Age-based cleanup first so a brand-new clip is never immediately dropped.
+    private struct PreparedImage {
+        let item: ClipItem
+        let thumbnail: Data
+        let duplicate: UUID?
+    }
+
+    private nonisolated static func prepareImage(
+        _ capture: PendingClipboardImage, candidates: [ClipItem], directory: URL
+    ) -> PreparedImage? {
+        guard let thumbnail = ClipboardImageCapture.makeThumbnail(from: capture.data) else { return nil }
+        let id = UUID()
+        let filename = id.uuidString + ".jpg"
+        let original = capture.preservePNG ? id.uuidString + ".png" : nil
+        let duplicate = candidates.first { candidate in
+            if capture.preservePNG {
+                guard let source = candidate.originalImageFileName else { return false }
+                return (try? Data(contentsOf: directory.appendingPathComponent(source), options: .mappedIfSafe)) == capture.data
+            }
+            guard candidate.originalImageFileName == nil else { return false }
+            if let data = candidate.imageData { return data == thumbnail.jpeg }
+            guard let name = candidate.imageFileName else { return false }
+            return (try? Data(contentsOf: directory.appendingPathComponent(name), options: .mappedIfSafe)) == thumbnail.jpeg
+        }
+        var item = ClipItem(
+            id: id, type: .image, title: "Ảnh (\(thumbnail.width) × \(thumbnail.height)px)",
+            detail: "Định dạng ảnh clipboard", imageFileName: filename, sourceAppName: capture.appName,
+            sourceBundleID: capture.bundleID, timestamp: capture.timestamp, isPinned: false
+        )
+        item.originalImageFileName = original
+        do {
+            try thumbnail.jpeg.write(to: directory.appendingPathComponent(filename), options: .atomic)
+            if let original {
+                try capture.data.write(to: directory.appendingPathComponent(original), options: .atomic)
+            }
+            return PreparedImage(item: item, thumbnail: thumbnail.jpeg, duplicate: duplicate?.id)
+        } catch {
+            removeImageFiles(imageFiles(for: [item]), in: directory)
+            appLog("Failed to save clipboard image: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private func appendClip(_ item: ClipItem, matchingImage: UUID? = nil, inCaptureOrder: Bool = false) {
+        var item = item
         applyRetentionPolicy()
-
-        // If identical item exists, remove old copy and re-insert at top (or keep pinned state)
         if let index = items.firstIndex(where: {
-            if let p1 = $0.plainText, let p2 = item.plainText {
-                return p1 == p2
-            }
-            if $0.type == .image && item.type == .image {
-                return thumbnailData(for: $0) == capturedImageData
-            }
-            if let f1 = $0.fileURLs, let f2 = item.fileURLs {
-                return f1 == f2
-            }
-            return false
+            if let p1 = $0.plainText, let p2 = item.plainText { return p1 == p2 }
+            if let f1 = $0.fileURLs, let f2 = item.fileURLs { return f1 == f2 }
+            return $0.id == matchingImage
         }) {
-            let existing = items.remove(at: index)
-            var updated = item
-            updated.isPinned = existing.isPinned // Preserve pin state
-            insertSorted(updated)
+            if inCaptureOrder, items[index].timestamp > item.timestamp { return }
+            item.isPinned = items.remove(at: index).isPinned
+        }
+        if inCaptureOrder {
+            let index = items.firstIndex {
+                if item.isPinned != $0.isPinned { return item.isPinned }
+                return $0.timestamp < item.timestamp
+            } ?? items.endIndex
+            items.insert(item, at: index)
         } else {
             insertSorted(item)
         }
-
         trimItems()
         saveItemsToDisk()
     }
@@ -560,6 +596,7 @@ public class ClipboardManager: ObservableObject {
     }
 
     public func clearAllHistory() {
+        invalidateImageCaptures()
         // Keep pinned items, delete others
         items = items.filter { $0.isPinned }
         saveItemsToDisk()
@@ -658,6 +695,7 @@ public class ClipboardManager: ObservableObject {
     /// Xoá toàn bộ mục chưa ghim. Cần bấm 2 lần để tránh xoá nhầm.
     public func requestClearAllUnpinned() {
         guard !pendingClearAllConfirm else {
+            invalidateImageCaptures()
             pendingClearAllConfirm = false
             pendingClearAllToken &+= 1
             let removed = items.filter { !$0.isPinned }.count
@@ -716,7 +754,10 @@ public class ClipboardManager: ObservableObject {
         if let text = item.plainText {
             pb.setString(text, forType: .string)
         }
-        if let imgData = thumbnailData(for: item), let img = NSImage(data: imgData) {
+        if let filename = item.originalImageFileName,
+           let data = try? Data(contentsOf: thumbnailDirectoryURL.appendingPathComponent(filename), options: .mappedIfSafe) {
+            pb.setData(data, forType: .png)
+        } else if let imgData = thumbnailData(for: item), let img = NSImage(data: imgData) {
             pb.writeObjects([img])
         }
         if let paths = item.fileURLs {
@@ -901,24 +942,17 @@ public class ClipboardManager: ObservableObject {
     // MARK: - Disk Persistence
 
     private func saveItemsToDisk() {
-        let itemsToSave = self.items
-        let url = self.storageURL
-        let thumbnailDirectory = self.thumbnailDirectoryURL
-        let retainedThumbnails = Set(itemsToSave.compactMap(\.imageFileName))
+        let itemsToSave = items
+        let unsaved = unsavedImageFiles
+        let url = storageURL
+        let directory = thumbnailDirectoryURL
+        let persisted = persistedImages
         saveWorkItem?.cancel()
-        let workItem = DispatchWorkItem {
-            do {
-                let data = try JSONEncoder().encode(itemsToSave)
-                try data.write(to: url, options: .atomic)
-                let existingFiles = try FileManager.default.contentsOfDirectory(
-                    at: thumbnailDirectory,
-                    includingPropertiesForKeys: nil
-                )
-                for file in existingFiles where !retainedThumbnails.contains(file.lastPathComponent) {
-                    try FileManager.default.removeItem(at: file)
+        let workItem = DispatchWorkItem { [weak self] in
+            if Self.persist(itemsToSave, to: url, imageDirectory: directory, persisted: persisted, unsavedImageFiles: unsaved) {
+                DispatchQueue.main.async { [weak self] in
+                    self?.unsavedImageFiles.subtract(unsaved)
                 }
-            } catch {
-                appLog("Failed to save clipboard items: \(error.localizedDescription)")
             }
         }
         saveWorkItem = workItem
@@ -929,60 +963,52 @@ public class ClipboardManager: ObservableObject {
         saveWorkItem?.cancel()
         saveWorkItem = nil
         let itemsToSave = items
+        let unsaved = unsavedImageFiles
         let url = storageURL
-        let thumbnailDirectory = thumbnailDirectoryURL
-        let retainedThumbnails = Set(itemsToSave.compactMap(\.imageFileName))
-        storageQueue.sync {
-            do {
-                let data = try JSONEncoder().encode(itemsToSave)
-                try data.write(to: url, options: .atomic)
-                let existingFiles = try FileManager.default.contentsOfDirectory(
-                    at: thumbnailDirectory,
-                    includingPropertiesForKeys: nil
-                )
-                for file in existingFiles where !retainedThumbnails.contains(file.lastPathComponent) {
-                    try FileManager.default.removeItem(at: file)
-                }
-            } catch {
-                appLog("Failed to flush clipboard items: \(error.localizedDescription)")
-            }
+        let directory = thumbnailDirectoryURL
+        let persisted = persistedImages
+        if storageQueue.sync(execute: {
+            Self.persist(itemsToSave, to: url, imageDirectory: directory, persisted: persisted, unsavedImageFiles: unsaved)
+        }) {
+            unsavedImageFiles.subtract(unsaved)
+        }
+    }
+
+    private nonisolated static func persist(
+        _ items: [ClipItem], to url: URL, imageDirectory: URL,
+        persisted: PersistedImages, unsavedImageFiles: Set<String>
+    ) -> Bool {
+        do {
+            // A newer image may already have been written but might not yet appear in this snapshot.
+            let retained = imageFiles(for: items)
+            try JSONEncoder().encode(items).write(to: url, options: .atomic)
+            let obsolete = persisted.filenames.union(unsavedImageFiles).subtracting(retained)
+            persisted.filenames = retained
+            removeImageFiles(obsolete, in: imageDirectory)
+            return true
+        } catch {
+            appLog("Failed to save clipboard items: \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    private nonisolated static func imageFiles(for items: [ClipItem]) -> Set<String> {
+        Set(items.compactMap(\.imageFileName) + items.compactMap(\.originalImageFileName))
+    }
+
+    private nonisolated static func removeImageFiles(_ filenames: Set<String>, in directory: URL) {
+        for filename in filenames {
+            let file = URL(fileURLWithPath: filename)
+            guard file.lastPathComponent == filename, ["jpg", "png"].contains(file.pathExtension) else { continue }
+            try? FileManager.default.removeItem(at: directory.appendingPathComponent(filename))
         }
     }
 
     private func loadItemsFromDisk() {
         guard FileManager.default.fileExists(atPath: storageURL.path) else { return }
         do {
-            let data = try Data(contentsOf: storageURL)
-            var loaded = try JSONDecoder().decode([ClipItem].self, from: data)
-
-            var modified = false
-            for i in 0..<loaded.count {
-                if loaded[i].type == .image, let imgData = loaded[i].imageData {
-                    if let nsImg = NSImage(data: imgData),
-                       let down = nsImg.resized(maxDimension: 200),
-                       let tiff = down.tiffRepresentation,
-                       let rep = NSBitmapImageRep(data: tiff),
-                       let compressed = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.65]) {
-                        let filename = "\(loaded[i].id.uuidString).jpg"
-                        do {
-                            try compressed.write(
-                                to: thumbnailDirectoryURL.appendingPathComponent(filename),
-                                options: .atomic
-                            )
-                            loaded[i].imageFileName = filename
-                            loaded[i].imageData = nil
-                            thumbnailCache.setObject(compressed as NSData, forKey: filename as NSString)
-                            modified = true
-                        } catch {
-                            appLog("Failed to migrate clipboard thumbnail: \(error.localizedDescription)")
-                        }
-                    }
-                }
-            }
-            self.items = loaded
-            if modified {
-                saveItemsToDisk()
-            }
+            items = try JSONDecoder().decode([ClipItem].self, from: Data(contentsOf: storageURL))
+            persistedImages.filenames = Self.imageFiles(for: items)
         } catch {
             appLog("Failed to load clipboard items: \(error.localizedDescription)")
         }
@@ -1018,25 +1044,5 @@ public class ClipboardManager: ObservableObject {
             }
         }
         return nil
-    }
-}
-
-// MARK: - NSImage Helpers
-
-private extension NSImage {
-    func resized(maxDimension: CGFloat) -> NSImage? {
-        let w = size.width
-        let h = size.height
-        guard w > 0 && h > 0 else { return nil }
-
-        let ratio = min(maxDimension / w, maxDimension / h)
-        if ratio >= 1.0 { return self }
-
-        let newSize = NSSize(width: floor(w * ratio), height: floor(h * ratio))
-        let target = NSImage(size: newSize)
-        target.lockFocus()
-        self.draw(in: NSRect(origin: .zero, size: newSize), from: NSRect(origin: .zero, size: size), operation: .sourceOver, fraction: 1.0)
-        target.unlockFocus()
-        return target
     }
 }
