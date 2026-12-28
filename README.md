@@ -9,6 +9,7 @@ Hỗ trợ macOS 15 trở lên trên máy Mac dùng Apple Silicon hoặc Intel.
 - **Quản lý cửa sổ:** chuyển đổi cửa sổ bằng Alt-Tab, chia/căn giữa/phóng to cửa sổ và chuyển cửa sổ giữa các màn hình.
 - **Clipboard:** lưu lịch sử sao chép, tìm kiếm, ghim mục, dán nhanh và mở Clipboard HUD bằng phím tắt.
 - **Phím tắt:** tùy chỉnh tổ hợp phím cho cửa sổ, Clipboard và hai chế độ chụp màn hình. Dùng nút bánh răng **Cấu hình** để khôi phục phím tắt mặc định.
+- **Bộ gõ tiếng Việt:** chọn Simple Telex của macOS hoặc gõ trực tiếp bằng Dấu, có phím tắt chuyển Việt/Anh và danh sách ứng dụng loại trừ.
 - **Chụp màn hình:** chụp màn hình chứa con trỏ hoặc kéo để chọn vùng. Trình chỉnh sửa mở ngay phía trước các ứng dụng đang dùng.
 - **Chỉnh sửa và chia sẻ ảnh:** vẽ, thêm khung, mũi tên hoặc chữ, cắt ảnh, sao chép vào Clipboard, lưu PNG, bỏ ảnh đang mở hoặc tải lên Cloudinary.
 - **Dọn dẹp** cho phép gỡ ứng dụng, tìm cache của công cụ AI, dọn rác macOS trong thư mục người dùng và kiểm tra Thùng rác trước khi xóa.
@@ -28,12 +29,20 @@ Nếu macOS cảnh báo ứng dụng tải từ Internet, mở **System Settings
 
 ## Quyền macOS
 
-- **Trợ năng (Accessibility):** cần cho phím tắt toàn cục, quản lý cửa sổ, cuộn chuột và tổ hợp chuột mở Mission Control.
+- **Trợ năng (Accessibility):** cần cho phím tắt toàn cục (bao gồm chuyển Việt/Anh), quản lý cửa sổ, cuộn chuột và tổ hợp chuột mở Mission Control.
 - **Ghi màn hình (Screen Recording):** cần để chụp ảnh màn hình và hiển thị ảnh xem trước cửa sổ trong trình chuyển đổi Alt-Tab. MacMate chỉ chụp ảnh tĩnh.
 - **Truy cập toàn bộ ổ đĩa (Full Disk Access)** có thể cần để đọc Thùng rác và các vị trí dữ liệu được macOS bảo vệ. Nếu quét Thùng rác báo thiếu quyền, bấm **Mở cài đặt quyền**, bật MacMate trong **System Settings → Privacy & Security → Full Disk Access**, rồi mở lại ứng dụng.
 - **Quản lý ứng dụng (App Management)** có thể cần để chuyển ứng dụng khác vào Thùng rác. Nếu macOS chặn khi gỡ app, kiểm tra mục này trong **System Settings → Privacy & Security**.
 
 Mở nút bánh răng **Cấu hình → Quyền macOS** để xem trạng thái Trợ năng, Ghi màn hình và Truy cập Thùng rác, mở phần cấp quyền trong **System Settings → Privacy & Security** hoặc bấm **Kiểm tra lại**.
+
+## Bộ gõ tiếng Việt
+
+Mở tab **Bộ gõ**, chọn **Simple Telex (UniKey)** hoặc **Gõ trực tiếp (Dấu)**, rồi bật **Bật tiếng Việt**. Simple Telex là nguồn nhập có sẵn của macOS. Chế độ gõ trực tiếp sử dụng Dấu như một nguồn nhập macOS riêng. Nếu chưa cài, bấm **Thiết lập bộ gõ Dấu…**. [UniKey trên macOS và iOS](https://www.unikey.org/apple.html) · [Dấu](https://github.com/codefastlabs/dau)
+
+Phím tắt **Chuyển Việt/Anh** đổi giữa bộ gõ đã chọn và bố cục ASCII gần nhất, chẳng hạn **ABC**. Bạn có thể gán phím trong tab **Bộ gõ** và cấp quyền tại **Cấu hình → Quyền macOS → Trợ năng** để dùng phím tắt toàn cục.
+
+Trong **Ứng dụng loại trừ**, chọn **Thêm ứng dụng…** để MacMate tạm chuyển sang bố cục ASCII khi mở app đó. **iPhone Mirroring** có sẵn trong danh sách mặc định. Thêm và chọn bàn phím **Tiếng Việt** trên iPhone để iOS xử lý các phím nhận từ Mac.
 
 ## Dọn dẹp
 

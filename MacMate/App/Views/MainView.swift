@@ -6,6 +6,7 @@ public enum MainTab: String, CaseIterable, Identifiable {
     case clipboard = "Clipboard"
     case mouse = "Chuột"
     case screenshot = "Chụp ảnh"
+    case vietnameseInput = "Bộ gõ"
     case cleanup = "Dọn dẹp"
     case configuration = "Cấu hình"
 
@@ -19,6 +20,7 @@ public enum MainTab: String, CaseIterable, Identifiable {
         case .clipboard: return "doc.on.clipboard.fill"
         case .mouse: return "computermouse.fill"
         case .screenshot: return "camera.viewfinder"
+        case .vietnameseInput: return "keyboard"
         case .cleanup: return "trash"
         case .configuration: return "gearshape"
         }
@@ -72,7 +74,8 @@ public struct MainView: View {
                 snapManager: snapManager,
                 windowManager: windowManager,
                 clipboardManager: clipboardManager,
-                cleanup: cleanup
+                cleanup: cleanup,
+                openConfiguration: { navigation.selectedTab = .configuration }
             )
             .id(selectedTab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -91,10 +94,10 @@ public struct MainView: View {
                 Button {
                     navigation.selectedTab = tab
                 } label: {
-                    HStack(spacing: 6) {
+                    VStack(spacing: 4) {
                         Image(systemName: tab.icon)
-                            .font(.system(size: 11, weight: selectedTab == tab ? .semibold : .regular))
-                            .fixedSize()
+                            .font(.system(size: 13, weight: selectedTab == tab ? .semibold : .regular))
+                            .frame(height: 15)
                         Text(tab.title)
                             .font(.system(size: 11.5, weight: selectedTab == tab ? .bold : .medium))
                             .lineLimit(1)

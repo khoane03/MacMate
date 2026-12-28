@@ -6,13 +6,13 @@ public struct KeyRecorderView: View {
 
     @MainActor static var isCapturingShortcut: Bool {
         guard let captureView, let window = captureView.window else { return false }
-        return window.isKeyWindow && window.firstResponder === captureView
+        return NSApp.isActive && window.isKeyWindow && window.firstResponder === captureView
     }
 
     let binding: ShortcutBinding
     let onRecord: (ShortcutBinding) -> Bool
     @State private var isRecording = false
-    @State private var hasConflict = false
+    @State private var message: String?
 
     public init(binding: ShortcutBinding, onRecord: @escaping (ShortcutBinding) -> Bool) {
         self.binding = binding
@@ -20,71 +20,104 @@ public struct KeyRecorderView: View {
     }
 
     public var body: some View {
-        Group {
+        VStack(alignment: .trailing, spacing: 3) {
             if isRecording {
                 ShortcutCaptureField { captured in
-                    hasConflict = !onRecord(captured)
-                    if !hasConflict { isRecording = false }
+                    if onRecord(captured) {
+                        message = nil
+                        isRecording = false
+                    } else {
+                        message = "Tổ hợp này đã được dùng"
+                    }
+                } onMissingModifier: {
+                    message = "Giữ phím bổ trợ rồi nhấn một phím"
                 } onCancel: {
+                    message = nil
                     isRecording = false
                 }
                 .frame(width: 104, height: 24)
                 .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.5)))
+                .accessibilityLabel("Đang ghi phím tắt. Nhấn Escape để hủy.")
             } else {
                 Button(ShortcutKeyLabel.text(for: binding)) {
-                    hasConflict = false
+                    message = nil
                     isRecording = true
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
                 .frame(width: 104)
             }
-        }
-        .help(hasConflict ? "Tổ hợp phím này đã được dùng" : "Bấm để ghi tổ hợp phím mới")
-        .overlay(alignment: .bottomTrailing) {
-            if hasConflict {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 9))
+            if let message {
+                Text(message)
+                    .font(.caption2)
                     .foregroundStyle(.red)
-                    .offset(x: 4, y: 4)
+                    .frame(width: 104, alignment: .trailing)
+                    .multilineTextAlignment(.trailing)
             }
         }
+        .help("Bấm để ghi tổ hợp phím mới")
     }
 }
 
 private struct ShortcutCaptureField: NSViewRepresentable {
     let onRecord: (ShortcutBinding) -> Void
+    let onMissingModifier: () -> Void
     let onCancel: () -> Void
 
     func makeNSView(context: Context) -> CaptureView {
-        let view = CaptureView()
-        view.onRecord = onRecord
-        view.onCancel = onCancel
-        DispatchQueue.main.async { view.window?.makeFirstResponder(view) }
-        return view
+        CaptureView()
     }
 
     func updateNSView(_ nsView: CaptureView, context: Context) {
         nsView.onRecord = onRecord
+        nsView.onMissingModifier = onMissingModifier
         nsView.onCancel = onCancel
-        if nsView.window?.firstResponder !== nsView {
-            DispatchQueue.main.async { nsView.window?.makeFirstResponder(nsView) }
-        }
+    }
+
+    static func dismantleNSView(_ nsView: CaptureView, coordinator: ()) {
+        nsView.stopCapture()
     }
 
     final class CaptureView: NSView {
         var onRecord: ((ShortcutBinding) -> Void)?
+        var onMissingModifier: (() -> Void)?
         var onCancel: (() -> Void)?
+        private var monitor: Any?
 
         override var acceptsFirstResponder: Bool { true }
 
+        override func becomeFirstResponder() -> Bool {
+            KeyRecorderView.captureView = self
+            return true
+        }
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window {
-                KeyRecorderView.captureView = self
+            stopCapture()
+            guard window != nil else { return }
+            // A menu-bar popover can be visible while another app owns the keyboard.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.monitor != nil, let window = self.window else { return }
+                NSApp.activate()
+                window.makeKey()
                 window.makeFirstResponder(self)
-            } else if KeyRecorderView.captureView === self {
+            }
+            // Catch Command combinations before AppKit dispatches menu equivalents.
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self, KeyRecorderView.captureView === self,
+                      KeyRecorderView.isCapturingShortcut else { return event }
+                self.record(event)
+                return nil
+            }
+        }
+
+        func stopCapture() {
+            if let monitor {
+                NSEvent.removeMonitor(monitor)
+                self.monitor = nil
+            }
+            if KeyRecorderView.captureView === self {
                 KeyRecorderView.captureView = nil
             }
         }
@@ -99,13 +132,17 @@ private struct ShortcutCaptureField: NSViewRepresentable {
             (text as NSString).draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attributes)
         }
 
-        override func keyDown(with event: NSEvent) {
-            if event.keyCode == 53 {
+        private func record(_ event: NSEvent) {
+            guard !event.isARepeat else { return }
+            let flags = ShortcutRegistryFlags.normalized(event.modifierFlags)
+            if event.keyCode == 53 && flags == 0 {
                 onCancel?()
                 return
             }
-            let flags = ShortcutRegistryFlags.normalized(event.modifierFlags)
-            guard flags != 0 else { return }
+            guard flags != 0 else {
+                onMissingModifier?()
+                return
+            }
             onRecord?(ShortcutBinding(
                 keyCode: event.keyCode,
                 modifierFlags: flags,

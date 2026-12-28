@@ -43,12 +43,12 @@ private struct PermissionsCard: View {
     var body: some View {
         SettingsCard(
             title: "Quyền macOS",
-            subtitle: "Dùng phím tắt toàn cục, chụp màn hình và quét Thùng rác.",
+            subtitle: "Cấp quyền cho bộ gõ, phím tắt, chụp màn hình và quét Thùng rác.",
             icon: "lock.shield",
             tint: .orange
         ) {
             VStack(spacing: 8) {
-                permissionRow("Trợ năng", granted: keyInterceptor.hasAccessibility) {
+                permissionRow("Trợ năng", detail: "Bộ gõ và phím tắt", granted: keyInterceptor.hasAccessibility) {
                     keyInterceptor.requestAccessibility()
                 }
                 permissionRow("Ghi màn hình", granted: screenRecordingGranted) {
@@ -87,11 +87,19 @@ private struct PermissionsCard: View {
     }
 
     private func permissionRow(
-        _ title: String, granted: Bool?, unavailable: Bool = false, openSettings: @escaping () -> Void
+        _ title: String, detail: String? = nil, granted: Bool?, unavailable: Bool = false,
+        openSettings: @escaping () -> Void
     ) -> some View {
         let buttonTitle = granted == false ? "Cấp quyền" : "Cài đặt"
         return HStack(spacing: 6) {
-            Text(title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
             Spacer()
             if let granted {
                 Label(granted ? "Đã cấp" : "Chưa cấp",
