@@ -17,7 +17,7 @@ struct ShortcutsTabView: View {
     }
 
     private var settings: some View {
-        ScrollView(.vertical, showsIndicators: false) {
+        ScrollView(.vertical) {
             LazyVStack(alignment: .leading, spacing: 14) {
                 switch selectedTab {
                 case .window:
@@ -51,7 +51,7 @@ private struct WindowSwitchCard: View {
 
     var body: some View {
         SettingsCard(
-            title: "Chuyển cửa sổ (Alt+Tab)",
+            title: "Chuyển cửa sổ",
             subtitle: "Xem trước và chuyển nhanh giữa các cửa sổ",
             icon: "macwindow.on.rectangle",
             tint: .blue
@@ -120,16 +120,16 @@ private struct ClipboardSettingsCard: View {
                 }
                 .padding(.vertical, 3)
 
-                Divider().opacity(0.15)
+                Divider()
 
                 // History Limit Chips
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
                         Text("Giới hạn lưu trữ")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(size: 12, weight: .medium))
                         Spacer()
                         Text("\(manager.items.count) mục hiện tại")
-                            .font(.system(size: 10.5))
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
                     }
                     HStack(spacing: 6) {
@@ -147,7 +147,7 @@ private struct ClipboardSettingsCard: View {
                 // Auto Cleanup Chips
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Tự động dọn dẹp sau")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                     HStack(spacing: 6) {
                         ForEach([0, 7, 30, 90], id: \.self) { days in
                             SettingsChip(title: days == 0 ? "Không xóa" : "\(days) ngày", selected: manager.autoCleanupDays == days) {
@@ -158,32 +158,24 @@ private struct ClipboardSettingsCard: View {
                 }
 
                 Toggle("Bỏ qua mật khẩu từ ứng dụng bảo mật (1Password, Keychain…)", isOn: $manager.ignoreConcealedTypes)
-                    .font(.system(size: 11))
+                    .font(.system(size: 12))
                     .toggleStyle(.checkbox)
 
-                Divider().opacity(0.15)
+                Divider()
 
-                // Actions: Open HUD & Cleanup
+                Button("Mở bảng Clipboard", systemImage: "macwindow") {
+                    manager.toggleHUD()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.regular)
+
                 HStack(spacing: 8) {
-                    Button {
-                        manager.toggleHUD()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "macwindow")
-                            Text("Mở bảng Clipboard")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-
-                    Spacer(minLength: 0)
-
-                    Button("Dọn mục cũ") { manager.cleanupNow() }
+                    Button("Dọn mục cũ", systemImage: "clock.arrow.circlepath") { manager.cleanupNow() }
                         .buttonStyle(.bordered)
                         .controlSize(.regular)
                         .help("Xóa các mục chưa ghim cũ hơn thời gian quy định")
 
-                    Button(manager.pendingClearAllConfirm ? "Xác nhận xóa" : "Xóa hết") {
+                    Button(manager.pendingClearAllConfirm ? "Xác nhận xóa" : "Xóa mục chưa ghim", systemImage: "trash") {
                         manager.requestClearAllUnpinned()
                     }
                     .buttonStyle(.bordered)
@@ -191,13 +183,10 @@ private struct ClipboardSettingsCard: View {
                     .controlSize(.regular)
                     .help("Bấm hai lần để xóa sạch toàn bộ mục chưa ghim")
                 }
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
 
                 if let message = manager.cleanupMessage {
-                    Text(message)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
+                    MateNotice(message: message, tint: manager.pendingClearAllConfirm ? .orange : .accentColor)
                 }
             }
         }
@@ -211,7 +200,7 @@ private struct MouseChordCard: View {
 
     var body: some View {
         SettingsCard(
-            title: "Cử chỉ chuột (Mission Control)",
+            title: "Mở Mission Control",
             subtitle: "Bấm đồng thời hai nút trên chuột ngoài không phải của Apple",
             icon: "cursorarrow.click.2",
             tint: .purple
@@ -228,7 +217,7 @@ private struct ScrollSettingsCard: View {
 
     var body: some View {
         SettingsCard(
-            title: "Cuộn chuột ngoài mượt mà",
+            title: "Cuộn mượt",
             subtitle: "Dành cho bánh xe cuộn của chuột ngoài không phải của Apple",
             icon: "computermouse.fill",
             tint: .green
@@ -241,11 +230,11 @@ private struct ScrollSettingsCard: View {
                 get: { manager.isReverseScrollingEnabled },
                 set: { manager.setReverseScrollingEnabled($0) }
             ))
-            .font(.system(size: 11.5))
+            .font(.system(size: 12))
             .toggleStyle(.checkbox)
 
             if manager.isEnabled {
-                Divider().opacity(0.15)
+                Divider()
 
                 ScrollSlider(
                     title: "Tốc độ cuộn",
@@ -268,7 +257,7 @@ private struct ScrollSettingsCard: View {
                 )
 
                 Text("Hỗ trợ bánh xe cuộn dọc, ngang và giữ Shift để cuộn ngang.")
-                    .font(.system(size: 10.5))
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
             }
         }
@@ -282,6 +271,7 @@ struct SettingsCard<Control: View, Content: View>: View {
     let subtitle: String
     let icon: String
     let tint: Color
+    var inlineControl = true
     @ViewBuilder let control: Control
     @ViewBuilder let content: Content
 
@@ -296,24 +286,26 @@ struct SettingsCard<Control: View, Content: View>: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 14, weight: .bold))
                         .foregroundStyle(.primary)
                     Text(subtitle)
-                        .font(.system(size: 11))
+                        .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Spacer(minLength: 0)
+                if inlineControl {
+                    control.labelsHidden().toggleStyle(.switch).controlSize(.regular)
+                }
             }
 
-            control
-                .font(.system(size: 11.5, weight: .medium))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+            if !inlineControl {
+                control.font(.system(size: 12, weight: .medium))
+            }
 
             if Content.self != EmptyView.self {
-                Divider().opacity(0.15)
+                Divider()
                 content
             }
         }
@@ -332,11 +324,13 @@ private struct ScreenshotSettingsCard: View {
             title: "Chụp màn hình",
             subtitle: "Chụp màn hình chứa con trỏ hoặc kéo để chọn vùng",
             icon: "camera.viewfinder",
-            tint: .blue
+            tint: .blue,
+            inlineControl: false
         ) {
             HStack {
-                Button("Chụp toàn màn hình") { ScreenshotController.shared.begin(selectRegion: false) }
-                Button("Chụp vùng") { ScreenshotController.shared.begin(selectRegion: true) }
+                Button("Toàn màn hình", systemImage: "display") { ScreenshotController.shared.begin(selectRegion: false) }
+                    .buttonStyle(.borderedProminent)
+                Button("Chọn vùng", systemImage: "viewfinder") { ScreenshotController.shared.begin(selectRegion: true) }
             }
         } content: {
             ShortcutBindingRow(action: .screenshotDisplay, canRecordWhileDisabled: true)
@@ -353,10 +347,10 @@ private struct ScreenshotSettingsCard: View {
                         .help(settings.folderPath)
                 }
                 Spacer()
-                Button("Chọn…") { settings.chooseFolder() }
+                Button("Chọn…", systemImage: "folder") { settings.chooseFolder() }
             }
             if let error = settings.folderError {
-                Text(error).font(.caption).foregroundStyle(.red)
+                MateNotice(message: error, icon: "exclamationmark.triangle.fill", tint: .red)
             }
         }
     }
@@ -370,6 +364,15 @@ struct ShortcutBindingRow: View {
     var body: some View {
         let binding = shortcuts.binding(for: action)
         return HStack(spacing: 8) {
+            Image(systemName: action.symbol)
+                .frame(width: 18)
+                .foregroundStyle(binding.isEnabled ? Color.accentColor : .secondary)
+                .accessibilityHidden(true)
+            Text(action.title)
+                .font(.system(size: 12))
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(true)
             Toggle(action.title, isOn: Binding(
                 get: { shortcuts.binding(for: action).isEnabled },
                 set: { enabled in
@@ -378,11 +381,9 @@ struct ShortcutBindingRow: View {
                     _ = shortcuts.setBinding(updated, for: action)
                 }
             ))
-            .font(.system(size: 11.5))
+            .labelsHidden()
             .toggleStyle(.switch)
             .controlSize(.mini)
-            .lineLimit(2)
-            .frame(maxWidth: .infinity, alignment: .leading)
 
             KeyRecorderView(binding: binding) { shortcuts.setBinding($0, for: action) }
                 .disabled(!binding.isEnabled && !canRecordWhileDisabled)
@@ -401,15 +402,16 @@ private struct SettingsChip: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 10.5, weight: selected ? .bold : .medium))
-                .padding(.horizontal, 9)
+                .font(.system(size: 11.5, weight: selected ? .bold : .medium))
+                .padding(.horizontal, 8)
                 .padding(.vertical, 4.5)
                 .foregroundStyle(selected ? Color.white : Color.primary)
                 .background(
-                    Capsule().fill(selected ? Color.accentColor : Color.primary.opacity(0.06))
+                    Capsule().fill(selected ? Color.mateSelection : Color.primary.opacity(0.06))
                 )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MateHoverStyle())
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -434,7 +436,7 @@ private struct ShortcutHint: View {
                         .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
                 )
             Text(label)
-                .font(.system(size: 10.5))
+                .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
         }
     }
@@ -452,12 +454,14 @@ private struct ScrollSlider: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(title)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .frame(width: 80, alignment: .leading)
             Slider(value: $value, in: range, step: step)
+                .accessibilityLabel(title)
+                .accessibilityValue(display)
                 .controlSize(.small)
             Text(display)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
                 .frame(width: 44, alignment: .trailing)
         }
     }

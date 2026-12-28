@@ -32,7 +32,7 @@ Nếu macOS cảnh báo ứng dụng tải từ Internet, mở **System Settings
 - **Trợ năng (Accessibility):** cần cho phím tắt toàn cục (bao gồm chuyển Việt/Anh), quản lý cửa sổ, cuộn chuột và tổ hợp chuột mở Mission Control.
 - **Ghi màn hình (Screen Recording):** cần để chụp ảnh màn hình và hiển thị ảnh xem trước cửa sổ trong trình chuyển đổi Alt-Tab. MacMate chỉ chụp ảnh tĩnh.
 - **Truy cập toàn bộ ổ đĩa (Full Disk Access)** có thể cần để đọc Thùng rác và các vị trí dữ liệu được macOS bảo vệ. Nếu quét Thùng rác báo thiếu quyền, bấm **Mở cài đặt quyền**, bật MacMate trong **System Settings → Privacy & Security → Full Disk Access**, rồi mở lại ứng dụng.
-- **Quản lý ứng dụng (App Management)** có thể cần để chuyển ứng dụng khác vào Thùng rác. Nếu macOS chặn khi gỡ app, kiểm tra mục này trong **System Settings → Privacy & Security**.
+- **Quản lý ứng dụng (App Management)** có thể cần để gỡ ứng dụng khác. Nếu macOS chặn khi gỡ app, kiểm tra mục này trong **System Settings → Privacy & Security**.
 
 Mở nút bánh răng **Cấu hình → Quyền macOS** để xem trạng thái Trợ năng, Ghi màn hình và Truy cập Thùng rác, mở phần cấp quyền trong **System Settings → Privacy & Security** hoặc bấm **Kiểm tra lại**.
 
@@ -48,7 +48,8 @@ Trong **Ứng dụng loại trừ**, chọn **Thêm ứng dụng…** để MacM
 
 Mở **Dọn dẹp** từ biểu tượng MacMate trên thanh menu, rồi chọn chế độ phù hợp.
 
-- **Gỡ app** hiển thị ứng dụng trong `/Applications` và `~/Applications`, cùng dung lượng ước tính. Chọn app để xem cache, tùy chọn và dữ liệu đi kèm tại các vị trí đã biết. Cache được chọn sẵn. Bạn tự chọn nếu muốn chuyển cả hồ sơ hoặc dữ liệu ứng dụng vào Thùng rác. Với app do tài khoản quản trị hệ thống sở hữu, MacMate hướng dẫn xóa vĩnh viễn bằng Finder.
+- **Gỡ app** xóa vĩnh viễn ứng dụng và dữ liệu đi kèm đã chọn ngay tại vị trí hiện tại. Cache được chọn sẵn. Bạn có thể chọn thêm hồ sơ hoặc dữ liệu ứng dụng. Với app thuộc sở hữu hệ thống, MacMate mở vị trí của ứng dụng trong Finder để bạn nhấn **⌥⌘⌫** và xác nhận xóa ngay.
+- Khi gỡ app, chọn **Đặt lại quyền riêng tư** để xóa các quyết định cấp quyền macOS (TCC) đã lưu cho ứng dụng trong tài khoản hiện tại. Tùy chọn này chỉ có khi MacMate tìm thấy một bản cài của ứng dụng. [Tài liệu về đặt lại quyền của Apple](https://developer.apple.com/documentation/xcode/resetting-access-to-protected-resources-in-macos)
 - **Cache AI** tìm cache tại các vị trí đã biết của ChatGPT, Codex, Claude, Cursor, Windsurf và GitHub Copilot. Các mục bạn chọn sẽ được chuyển vào Thùng rác.
 - **Rác hệ thống** tìm cache macOS đã biết và báo cáo chẩn đoán cũ hơn 7 ngày trong thư mục người dùng. Bạn chọn từng mục cần chuyển vào Thùng rác.
 - **Thùng rác** quét `~/.Trash` của tài khoản hiện tại. Kiểm tra danh sách và xác nhận trước khi xóa vĩnh viễn. Nếu nội dung một thư mục thay đổi sau khi quét, hãy quét lại trước khi xóa. Tệp thêm sau lần quét được giữ lại.

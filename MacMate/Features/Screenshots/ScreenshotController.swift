@@ -125,7 +125,9 @@ final class ScreenshotController: NSObject, NSWindowDelegate {
 
     private func presentError(_ error: Error) {
         let alert = NSAlert()
-        alert.messageText = error.localizedDescription
+        alert.alertStyle = .warning
+        alert.messageText = "Không thể chụp màn hình"
+        alert.informativeText = error.localizedDescription
         if case ScreenshotError.permission = error {
             alert.addButton(withTitle: "Mở Cấu hình")
             alert.addButton(withTitle: "Đóng")

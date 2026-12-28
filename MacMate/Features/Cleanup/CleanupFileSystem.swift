@@ -6,6 +6,7 @@ enum CleanupError: LocalizedError {
     case protected
     case differentOwner
     case running
+    case privacyResetFailed
     case inaccessible(Int32)
 
     var errorDescription: String? {
@@ -14,6 +15,7 @@ enum CleanupError: LocalizedError {
         case .protected: return "Mục nằm ngoài phạm vi an toàn hoặc đang được bảo vệ."
         case .differentOwner: return "Mục này hoặc một mục con thuộc chủ sở hữu khác. Hãy xử lý mục này trong Finder."
         case .running: return "Hãy thoát ứng dụng trước khi tiếp tục."
+        case .privacyResetFailed: return "macOS không đặt lại được quyền riêng tư của ứng dụng."
         case .inaccessible(let code):
             return POSIXErrorCode(rawValue: code).map { POSIXError($0).localizedDescription }
                 ?? "Không thể truy cập mục này."

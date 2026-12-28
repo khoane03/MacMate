@@ -63,6 +63,7 @@ struct CleanupPlan: Sendable {
     var trashSnapshots: [URL: CleanupTrashSnapshot] = [:]
     var trashAccessDenied = false
     var needsFinder = false
+    var canResetPrivacyPermissions = false
 }
 
 enum CleanupPermissionHint: Hashable, Sendable {
@@ -73,7 +74,8 @@ enum CleanupPermissionHint: Hashable, Sendable {
 struct CleanupResult: Sendable {
     var completed = 0
     var failures: [String] = []
-    var needsFinder = false
+    var finderApp: URL?
+    var privacyPermissionsReset = false
     var permissionHints: Set<CleanupPermissionHint> = []
 }
 
@@ -144,6 +146,7 @@ actor CleanupService {
             plan.notices.append("Dữ liệu dùng chung được giữ lại khi có nhiều bản cài hoặc không đọc được danh sách ứng dụng.")
             return plan
         }
+        plan.canResetPrivacyPermissions = true
 
         let associatedPaths: [(String, String, String, Bool)] = [
             ("Caches", app.bundleID, "Cache", true),
@@ -293,40 +296,16 @@ actor CleanupService {
         return plan
     }
 
-    func apply(_ plan: CleanupPlan, selected: Set<URL>) async -> CleanupResult {
-        var result = CleanupResult()
-        let requested = plan.items.filter { selected.contains($0.id) }
-        let items = plan.mode == .uninstall ? requested.filter { item in
-            !requested.contains { item.url.path.hasPrefix($0.url.path + "/") }
-        } : requested
-        guard !items.isEmpty else { return result }
-
-        if let app = plan.app {
-            guard items.first?.id == app.id else { return result }
-            do {
-                guard await !appIsRunning(bundleID: app.bundleID, url: app.url) else {
-                    throw CleanupError.running
-                }
-                // Rebuild the allowlist in case a second copy was installed after preview.
-                let current = try uninstallPlan(for: app)
-                let allowed = Set(current.items.map(\.id))
-                guard items.allSatisfy({ allowed.contains($0.id) }) else { throw CleanupError.changed }
-            } catch {
-                result.failures.append("\(app.name). \(error.localizedDescription)")
-                return result
-            }
+    func apply(_ plan: CleanupPlan, selected: Set<URL>, resetPrivacyPermissions: Bool = false) async -> CleanupResult {
+        if plan.mode == .uninstall {
+            return await uninstall(plan, selected: selected, resetPrivacyPermissions: resetPrivacyPermissions)
         }
-
-        for item in items {
+        var result = CleanupResult()
+        for item in plan.items where selected.contains(item.id) {
             do {
                 switch plan.mode {
                 case .uninstall:
-                    if let app = plan.app, item.id == app.id {
-                        try moveAppToTrash(app, item: item)
-                        result.needsFinder = app.needsFinderForPurge
-                    } else {
-                        try movePersonalItemToTrash(item)
-                    }
+                    throw CleanupError.protected
                 case .aiCaches:
                     guard let id = Self.aiCacheIDs.first(where: { id in
                         [library.appending(path: "Caches/\(id)"),
@@ -357,19 +336,88 @@ actor CleanupService {
                     if trashAccess() == .denied {
                         message = "MacMate chưa có quyền truy cập Thùng rác."
                         result.permissionHints.insert(.fullDiskAccess)
-                    } else if plan.app?.id == item.id, case .inaccessible(EPERM) = error {
-                        message = "macOS chặn chuyển ứng dụng vào Thùng rác. Kiểm tra quyền Quản lý ứng dụng của MacMate."
-                        result.permissionHints.insert(.appManagement)
-                    } else if plan.app?.id == item.id, case .inaccessible(EACCES) = error {
-                        message = "macOS từ chối ghi khi chuyển ứng dụng. Kiểm tra quyền của thư mục chứa app và Thùng rác."
                     }
                 }
                 result.failures.append("\(item.url.path). \(message)")
-                // Leave associated data in place when the bundle could not be moved.
-                if plan.app?.id == item.id { break }
             }
         }
         return result
+    }
+
+    private func uninstall(
+        _ plan: CleanupPlan, selected: Set<URL>, resetPrivacyPermissions: Bool
+    ) async -> CleanupResult {
+        var result = CleanupResult()
+        guard let app = plan.app, selected.contains(app.id) else { return result }
+        let requested = plan.items.filter { selected.contains($0.id) }
+        let items = requested.filter { item in
+            !requested.contains { item.url.path.hasPrefix($0.url.path + "/") }
+        }
+
+        do {
+            guard await !appIsRunning(bundleID: app.bundleID, url: app.url) else { throw CleanupError.running }
+            let current = try uninstallPlan(for: app)
+            let allowed = Set(current.items.map(\.id))
+            guard items.first?.id == app.id, items.allSatisfy({ allowed.contains($0.id) }) else {
+                throw CleanupError.changed
+            }
+            // Finder can ask for administrator authorization for root-owned bundles.
+            if app.needsFinderForPurge {
+                result.finderApp = app.url
+            }
+            let snapshots: [CleanupTrashSnapshot] = try app.needsFinderForPurge ? [] : items.map { item in
+                try withUninstallParent(for: item, app: app) { directory in
+                    let snapshot = try CleanupFileSystem.snapshotTrashItem(
+                        at: directory, named: item.url.lastPathComponent, owner: owner, device: item.entry.device
+                    )
+                    guard snapshot.entry == item.entry else { throw CleanupError.changed }
+                    return snapshot
+                }
+            }
+            if resetPrivacyPermissions {
+                guard plan.canResetPrivacyPermissions, current.canResetPrivacyPermissions else {
+                    throw CleanupError.changed
+                }
+                try resetAppPrivacyPermissions(app)
+                result.privacyPermissionsReset = true
+            }
+
+            for (item, snapshot) in zip(items, snapshots) {
+                do {
+                    try withUninstallParent(for: item, app: app) { directory in
+                        try CleanupFileSystem.purge(at: directory, snapshot: snapshot)
+                    }
+                    result.completed += 1
+                } catch {
+                    result.failures.append("\(item.url.path). \(error.localizedDescription)")
+                    if item.id == app.id {
+                        result.finderApp = app.url
+                        if let error = error as? CleanupError, error.isPermissionDenied {
+                            result.permissionHints.insert(.appManagement)
+                        }
+                        break
+                    }
+                }
+            }
+        } catch {
+            if case CleanupError.differentOwner = error { result.finderApp = app.url }
+            result.failures.append("\(app.name). \(error.localizedDescription)")
+        }
+        return result
+    }
+
+    private func resetAppPrivacyPermissions(_ app: CleanupApp) throws {
+        guard let registered = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID),
+              registered.resolvingSymlinksInPath() == app.url.resolvingSymlinksInPath(),
+              try inspectApp(at: app.url).entry == app.entry else { throw CleanupError.changed }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        process.arguments = ["reset", "All", app.bundleID]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw CleanupError.privacyResetFailed }
     }
 
     private func addPersonalItem(at url: URL, label: String, selected: Bool, to plan: inout CleanupPlan) {
@@ -418,16 +466,15 @@ actor CleanupService {
         return entry
     }
 
-    private func moveAppToTrash(_ app: CleanupApp, item: CleanupItem) throws {
-        let root = app.url.deletingLastPathComponent()
-        try withAppDirectory(root) { directory in
-            let current = try inspectApp(named: app.url.lastPathComponent, in: root, at: directory)
-            guard current.bundleID == app.bundleID, current.entry == item.entry else { throw CleanupError.changed }
-            try withTrashForMoving { trashDirectory in
-                try CleanupFileSystem.moveToTrash(from: directory, named: item.url.lastPathComponent,
-                                                   matching: item.entry, trash: trashDirectory)
-            }
+    private func withUninstallParent<T>(
+        for item: CleanupItem, app: CleanupApp, _ body: (Int32) throws -> T
+    ) throws -> T {
+        let root = item.url.deletingLastPathComponent()
+        if item.id == app.id {
+            return try withAppDirectory(root, body)
         }
+        guard item.url.path.hasPrefix(library.path + "/") else { throw CleanupError.protected }
+        return try withPersonalDirectory(root, body)
     }
 
     private func movePersonalItemToTrash(_ item: CleanupItem) throws {

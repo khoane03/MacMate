@@ -21,26 +21,7 @@ public struct AltTabOverlayView: View {
 
     public var body: some View {
         ZStack {
-            // Native Frosted Glass Background
-            VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
-                .overlay(Color(nsColor: .windowBackgroundColor).opacity(0.35))
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.24),
-                                    Color.white.opacity(0.08),
-                                    Color.primary.opacity(0.06)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.28), radius: 24, y: 10)
+            MateHUDBackground()
 
             VStack(spacing: 8) {
                 // 1. Top Minimal Status Header
@@ -54,7 +35,7 @@ public struct AltTabOverlayView: View {
             }
             .padding(.vertical, 10)
         }
-        .frame(height: 225)
+        .frame(height: 246)
     }
 
     // MARK: - Header Bar
@@ -62,7 +43,7 @@ public struct AltTabOverlayView: View {
     private var headerBar: some View {
         HStack(spacing: 8) {
             HStack(spacing: 5) {
-                Image(systemName: "command")
+                Image(systemName: "macwindow.on.rectangle")
                     .font(.system(size: 10.5, weight: .bold))
                     .foregroundStyle(Color.accentColor)
                 Text("MacMate")
@@ -75,8 +56,8 @@ public struct AltTabOverlayView: View {
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary.opacity(0.6))
 
-                Text(item.appName)
-                    .font(.system(size: 10, weight: .bold))
+                Text(item.appName).lineLimit(1)
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.accentColor)
 
                 if item.title != item.appName && !item.title.isEmpty {
@@ -84,7 +65,7 @@ public struct AltTabOverlayView: View {
                         .font(.system(size: 9))
                         .foregroundStyle(.secondary.opacity(0.6))
                     Text(item.title)
-                        .font(.system(size: 9.5, weight: .regular))
+                        .font(.system(size: 11.5, weight: .regular))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -138,19 +119,25 @@ public struct AltTabOverlayView: View {
                 }
             }
         }
-        .frame(height: 145)
+        .frame(height: 156)
     }
 
     // MARK: - Footer Hints Bar
 
     private var footerHintsBar: some View {
-        HStack(spacing: 12) {
-            HintChip(icon: "command", text: "⌘⇥ / ⇧⇥ Di chuyển")
-            HintChip(icon: "arrow.left.arrow.right", text: "~ Đảo chiều")
-            HintChip(icon: "xmark.circle", text: "W Đóng")
-            HintChip(icon: "power", text: "Q Thoát app")
-            HintChip(icon: "escape", text: "⎋ Hủy")
-            HintChip(icon: "checkmark.circle.fill", text: "Thả ⌘ Chọn")
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 14) {
+                HintChip(icon: "arrow.left.arrow.right", text: "Di chuyển")
+                HintChip(icon: "xmark.circle", text: "W  Đóng cửa sổ")
+                HintChip(icon: "power", text: "Q  Thoát ứng dụng")
+                HintChip(icon: "escape", text: "Hủy")
+                HintChip(icon: "checkmark.circle.fill", text: "Thả phím bổ trợ để chọn")
+            }
+            HStack(spacing: 14) {
+                HintChip(icon: "xmark.circle", text: "W  Đóng")
+                HintChip(icon: "power", text: "Q  Thoát")
+                HintChip(icon: "escape", text: "Hủy")
+            }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 2)
@@ -191,9 +178,9 @@ struct AltTabWindowTile: View {
                     tileBottomLabel
                 }
             }
-            .frame(width: 185, height: 135)
+            .frame(width: 185, height: 146)
             .shadow(color: isSelected ? Color.accentColor.opacity(0.22) : Color.clear, radius: 8, y: 2)
-            .scaleEffect(isSelected ? 1.04 : 1.0)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
             .animation(.spring(response: 0.22, dampingFraction: 0.75), value: isSelected)
         }
         .buttonStyle(.plain)
@@ -223,12 +210,13 @@ struct AltTabWindowTile: View {
 
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 7.5, weight: .bold))
+                    .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(Color.secondary.opacity(0.8))
-                    .frame(width: 15, height: 15)
-                    .background(Circle().fill(Color.white.opacity(0.08)))
+                    .frame(width: 20, height: 20)
+                    .background(Circle().fill(Color.primary.opacity(0.08)))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Đóng cửa sổ")
             .help("Đóng cửa sổ (W)")
         }
         .padding(.horizontal, 8)
@@ -246,7 +234,7 @@ struct AltTabWindowTile: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                            .stroke(Color.primary.opacity(0.08), lineWidth: 1)
                     )
 
                 // Corner App Icon Badge
@@ -288,14 +276,14 @@ struct AltTabWindowTile: View {
             let hasDistinctTitle = (item.title != item.appName) && !item.title.isEmpty
 
             Text(hasDistinctTitle ? item.title : item.appName)
-                .font(.system(size: 8.5, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(isSelected ? Color.accentColor : .primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
 
             if hasDistinctTitle {
                 Text(item.appName)
-                    .font(.system(size: 7.5, weight: .medium))
+                    .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
@@ -316,10 +304,10 @@ struct HintChip: View {
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: icon)
-                .font(.system(size: 8.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
             Text(text)
-                .font(.system(size: 9.5, weight: .medium))
+                .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(.secondary)
         }
     }

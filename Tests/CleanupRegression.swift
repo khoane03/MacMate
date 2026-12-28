@@ -121,15 +121,21 @@ struct CleanupRegression {
         let trash = home.appending(path: ".Trash")
         try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: trash.path)
         defer { try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: trash.path) }
-        let blocked = await service.apply(fixturePlan, selected: Set(fixturePlan.items.map(\.id)))
-        try check(blocked.completed == 0 && blocked.permissionHints == [.fullDiskAccess],
-                  "Uninstall should point to Trash permissions when Trash cannot be opened")
-        try check(exists(fixture.url) && exists(fixtureCache), "Failed uninstall should retain the app and its cache")
+        try check(fixturePlan.canResetPrivacyPermissions, "A single installation should offer a privacy reset")
+        let removed = await service.apply(fixturePlan, selected: Set(fixturePlan.items.map(\.id)))
+        try check(removed.completed == 2 && removed.failures.isEmpty && removed.permissionHints.isEmpty,
+                  "Permanent uninstall should succeed even when Trash cannot be opened")
+        try check(!exists(fixture.url) && !exists(fixtureCache), "Selected app and cache should be removed")
         try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: trash.path)
+        try check(!exists(trash.appending(path: fixture.url.lastPathComponent)), "The app should never enter Trash")
 
         try makeApp("Chrome Copy", bundleID: chrome.bundleID, in: home.appending(path: "Applications"))
         let duplicatePlan = try await service.uninstallPlan(for: chrome)
         try check(duplicatePlan.items.count == 1, "Shared data should be retained when an app has a second copy")
+        try check(!duplicatePlan.canResetPrivacyPermissions, "A duplicate installation should keep shared permissions")
+        let blocked = await service.apply(duplicatePlan, selected: [chrome.id], resetPrivacyPermissions: true)
+        try check(blocked.completed == 0 && !blocked.failures.isEmpty && exists(chrome.url),
+                  "An unavailable privacy reset should leave the bundle in place")
     }
 
     private static func makeApp(_ name: String, bundleID: String, in root: URL) throws {

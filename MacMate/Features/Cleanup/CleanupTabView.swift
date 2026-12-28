@@ -115,16 +115,20 @@ final class CleanupModel: ObservableObject {
 
     func cancelConfirmation() { confirming = false }
 
-    func apply() {
+    func apply(resetPrivacyPermissions: Bool = false) {
         guard confirming, !busy, let plan, !selected.isEmpty else { return }
         let selection = selected
         clearPreview()
         appID = nil
         busy = true
         Task {
-            result = await service.apply(plan, selected: selection)
+            let outcome = await service.apply(plan, selected: selection, resetPrivacyPermissions: resetPrivacyPermissions)
+            result = outcome
             if plan.mode == .uninstall { await refreshApps() }
             busy = false
+            if outcome.failures.isEmpty, let url = outcome.finderApp {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
         }
     }
 
@@ -221,12 +225,15 @@ struct CleanupTabView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Label(model.mode.rawValue, systemImage: model.mode == .trash ? "trash" : model.mode == .aiCaches ? "cpu" : "internaldrive")
+                .font(.headline)
             Text(model.mode.description)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
             HStack(spacing: 8) {
-                Button(model.plan?.trashAccessDenied == true ? "Quét lại" : "Quét") { model.scan() }
+                Button(model.plan == nil ? "Quét" : "Quét lại", systemImage: "magnifyingglass") { model.scan() }
+                    .buttonStyle(.borderedProminent)
                     .disabled(model.busy || model.confirming)
                 if model.busy {
                     ProgressView().controlSize(.small)
@@ -268,7 +275,7 @@ struct CleanupTabView: View {
             Label("Cần quyền đọc Thùng rác", systemImage: "lock.shield")
                 .fontWeight(.semibold)
             note("Trong Truy cập toàn bộ ổ đĩa (Full Disk Access), bật MacMate hoặc thêm ứng dụng bằng nút +. Sau đó mở lại MacMate và quét lại.")
-            Button("Mở cài đặt quyền", action: CleanupPermissionSettings.openFullDiskAccess)
+            Button("Mở cài đặt quyền", systemImage: "lock.open", action: CleanupPermissionSettings.openFullDiskAccess)
             .buttonStyle(.borderedProminent)
         }
     }
@@ -293,10 +300,10 @@ struct CleanupTabView: View {
             }
 
             if model.confirming {
-                Text(plan.mode == .trash
-                     ? "Xóa vĩnh viễn các mục được ghi nhận trong lần quét này?"
-                     : "Chuyển các mục đã chọn vào Thùng rác?")
-                    .fixedSize(horizontal: false, vertical: true)
+                MateNotice(message: plan.mode == .trash
+                           ? "Xóa vĩnh viễn các mục đã chọn? Bạn không thể hoàn tác."
+                           : "Chuyển các mục đã chọn vào Thùng rác?",
+                           icon: "exclamationmark.triangle.fill", tint: .orange)
                 HStack {
                     Button("Hủy") { model.cancelConfirmation() }
                         .keyboardShortcut(.cancelAction)
@@ -305,7 +312,7 @@ struct CleanupTabView: View {
                         .tint(plan.mode == .trash ? .red : .accentColor)
                 }
             } else {
-                Button(plan.mode == .trash ? "Xóa mục đã chọn…" : "Chuyển vào Thùng rác…") {
+                Button(plan.mode == .trash ? "Xóa mục đã chọn…" : "Chuyển vào Thùng rác…", systemImage: "trash") {
                     model.askForConfirmation()
                 }
                 .disabled(model.selected.isEmpty)
@@ -355,22 +362,33 @@ struct CleanupResultCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(mode == .trash ? "Đã xóa \(result.completed) mục" : "Đã chuyển \(result.completed) mục vào Thùng rác")
-                .fontWeight(.semibold)
-            if result.needsFinder {
-                Text("Dùng Finder để xóa vĩnh viễn ứng dụng thuộc sở hữu quản trị viên.")
+            if result.completed == 0, result.finderApp != nil {
+                Label("Gỡ ứng dụng trong Finder", systemImage: "folder").fontWeight(.semibold)
+            } else {
+                Label(mode == .trash || mode == .uninstall
+                     ? "Đã xóa \(result.completed) mục"
+                     : "Đã chuyển \(result.completed) mục vào Thùng rác",
+                      systemImage: result.failures.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle")
+                    .fontWeight(.semibold)
+            }
+            if result.privacyPermissionsReset {
+                Label("Đã đặt lại quyền riêng tư của ứng dụng", systemImage: "checkmark.circle")
+                    .font(.caption)
+            }
+            if let app = result.finderApp {
+                Text("Trong Finder, nhấn ⌥⌘⌫ để xóa vĩnh viễn ứng dụng.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                OpenTrashInFinderButton()
+                Button("Hiện ứng dụng trong Finder") { NSWorkspace.shared.activateFileViewerSelecting([app]) }
             }
             if !result.failures.isEmpty {
-                if mode == .trash {
+                if mode == .trash || mode == .uninstall {
                     Text("Một thư mục gặp lỗi có thể đã được xóa một phần.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 ForEach(result.failures, id: \.self) { failure in
-                    Text(failure)
+                    Label(failure, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -390,7 +408,7 @@ struct CleanupResultCard: View {
 
 private struct OpenTrashInFinderButton: View {
     var body: some View {
-        Button("Mở Thùng rác trong Finder") {
+        Button("Mở Thùng rác trong Finder", systemImage: "folder") {
             let trash = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".Trash")
             NSWorkspace.shared.open(trash)
         }

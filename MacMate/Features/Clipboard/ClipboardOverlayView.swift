@@ -37,25 +37,7 @@ public struct ClipboardOverlayView: View {
 
     public var body: some View {
         ZStack {
-            // Modern Frosted Glass Background
-            VisualEffectBackground(material: .hudWindow, blendingMode: .behindWindow)
-                .overlay(Color(nsColor: .windowBackgroundColor).opacity(0.35))
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20, style: .continuous)
-                        .stroke(
-                            LinearGradient(
-                                colors: [
-                                    Color.white.opacity(0.24),
-                                    Color.white.opacity(0.10),
-                                    Color.primary.opacity(0.06)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            ),
-                            lineWidth: 1
-                        )
-                )
+            MateHUDBackground()
 
             VStack(spacing: 0) {
                 // Top Search & Filter Header
@@ -64,7 +46,7 @@ public struct ClipboardOverlayView: View {
                 // Filter Category Bar
                 categoryBar
 
-                Divider().opacity(0.15)
+                Divider()
 
                 // List of Clips or Empty State
                 if manager.filteredItems.isEmpty {
@@ -73,13 +55,18 @@ public struct ClipboardOverlayView: View {
                     clipsListView
                 }
 
-                Divider().opacity(0.15)
+                Divider()
+
+                if let message = manager.cleanupMessage {
+                    MateNotice(message: message, tint: manager.pendingClearAllConfirm ? .orange : .accentColor)
+                        .padding(.horizontal, 12)
+                }
 
                 // Bottom Footer & Hotkey Hints
                 footerBar
             }
         }
-        .frame(width: 440, height: 540)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .shadow(color: Color.black.opacity(0.25), radius: 24, x: 0, y: 12)
         .background(Color.clear)
@@ -97,7 +84,7 @@ public struct ClipboardOverlayView: View {
                         .foregroundStyle(Color.accentColor)
 
                     Text("Clipboard")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
+                        .font(.system(size: 16, weight: .bold, design: .rounded))
                         .foregroundStyle(.primary)
 
                     Text("\(manager.filteredItems.count)")
@@ -134,7 +121,7 @@ public struct ClipboardOverlayView: View {
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(manager.searchText.isEmpty ? Color.secondary : Color.accentColor)
 
-                TextField("Tìm văn bản, liên kết, ảnh… (1–9 dán nhanh)", text: $manager.searchText)
+                TextField("Tìm văn bản, liên kết, ảnh hoặc tệp…", text: $manager.searchText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5, weight: .medium))
                     .onSubmit {
@@ -182,7 +169,7 @@ public struct ClipboardOverlayView: View {
                     } label: {
                         HStack(spacing: 4.5) {
                             Image(systemName: type.icon)
-                                .font(.system(size: 9.5))
+                                .font(.system(size: 11))
                             Text(type.title)
                                 .font(.system(size: 10.5, weight: manager.selectedFilter == type ? .bold : .medium))
                         }
@@ -191,13 +178,14 @@ public struct ClipboardOverlayView: View {
                         .background(
                             Capsule().fill(
                                 manager.selectedFilter == type
-                                    ? Color.accentColor
+                                    ? Color.mateSelection
                                     : Color.primary.opacity(0.06)
                             )
                         )
                         .foregroundStyle(manager.selectedFilter == type ? Color.white : Color.primary)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MateHoverStyle())
+                    .accessibilityAddTraits(manager.selectedFilter == type ? .isSelected : [])
                 }
             }
             .padding(.horizontal, 14)
@@ -253,7 +241,7 @@ public struct ClipboardOverlayView: View {
                 .frame(width: 20, height: 20)
                 .background(
                     RoundedRectangle(cornerRadius: 5.5, style: .continuous)
-                        .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.08))
+                        .fill(isSelected ? Color.mateSelection : Color.primary.opacity(0.08))
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 5.5, style: .continuous)
@@ -274,16 +262,16 @@ public struct ClipboardOverlayView: View {
                         }
 
                         if let appName = item.sourceAppName, !appName.isEmpty {
-                            Text(appName)
-                                .font(.system(size: 9.5, weight: .bold))
+                            Text(appName).lineLimit(1).truncationMode(.middle)
+                                .font(.system(size: 11, weight: .bold))
                                 .foregroundStyle(Color.accentColor)
                             Text("•")
                                 .font(.system(size: 8.5))
                                 .foregroundStyle(.secondary.opacity(0.6))
                         }
 
-                        Text(item.relativeTimeText)
-                            .font(.system(size: 9))
+                        Text(item.relativeTimeText).fixedSize()
+                            .font(.system(size: 10.5))
                             .foregroundStyle(.secondary)
 
                         Spacer()
@@ -294,7 +282,7 @@ public struct ClipboardOverlayView: View {
                                 manager.togglePin(item)
                             } label: {
                                 Image(systemName: item.isPinned ? "pin.slash.fill" : "pin.fill")
-                                    .font(.system(size: 9.5))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(item.isPinned ? .orange : .secondary)
                                     .frame(width: 20, height: 20)
                                     .background(Circle().fill(Color.primary.opacity(0.06)))
@@ -306,7 +294,7 @@ public struct ClipboardOverlayView: View {
                                 manager.deleteItem(item)
                             } label: {
                                 Image(systemName: "trash")
-                                    .font(.system(size: 9.5))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(.red.opacity(0.85))
                                     .frame(width: 20, height: 20)
                                     .background(Circle().fill(Color.red.opacity(0.08)))
@@ -338,7 +326,7 @@ public struct ClipboardOverlayView: View {
                                         .font(.system(size: 11, weight: .semibold))
                                         .foregroundStyle(.primary)
                                     Text(item.detail)
-                                        .font(.system(size: 9))
+                                        .font(.system(size: 10.5))
                                         .foregroundStyle(.secondary)
                                 }
                             }
@@ -361,7 +349,7 @@ public struct ClipboardOverlayView: View {
                                     .font(.system(size: 12, weight: .bold, design: .monospaced))
                                     .foregroundStyle(.primary)
                                 Text(item.detail)
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                             }
                         }
@@ -377,7 +365,7 @@ public struct ClipboardOverlayView: View {
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 Text(item.detail)
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10.5))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -395,7 +383,7 @@ public struct ClipboardOverlayView: View {
                                     .lineLimit(1)
                             }
                             Text(item.detail)
-                                .font(.system(size: 9))
+                                .font(.system(size: 10.5))
                                 .foregroundStyle(.secondary)
                         }
 
@@ -409,7 +397,7 @@ public struct ClipboardOverlayView: View {
 
                             if let text = item.plainText, text != item.title {
                                 Text(text.replacingOccurrences(of: "\n", with: " "))
-                                    .font(.system(size: 9.5))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)
                             }
@@ -455,11 +443,17 @@ public struct ClipboardOverlayView: View {
                     .foregroundStyle(Color.accentColor)
             }
 
-            Text("Lịch sử Clipboard trống")
+            Text(manager.items.isEmpty ? "Lịch sử Clipboard trống" : "Không có mục phù hợp")
                 .font(.system(size: 13, weight: .bold, design: .rounded))
                 .foregroundStyle(.primary)
 
-            Text("Hãy sao chép (⌘C) văn bản, hình ảnh hoặc tệp tin để MacMate tự động lưu lại tại đây.")
+            if !manager.items.isEmpty {
+                Button("Xóa bộ lọc", systemImage: "xmark.circle") {
+                    manager.searchText = ""
+                    manager.selectedFilter = .all
+                }
+            }
+            Text(manager.items.isEmpty ? "Sao chép văn bản, ảnh hoặc tệp bằng ⌘C để lưu vào đây." : "Thử từ khóa khác hoặc xem tất cả các mục.")
                 .font(.system(size: 10.5))
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -473,34 +467,32 @@ public struct ClipboardOverlayView: View {
 
     private var footerBar: some View {
         HStack {
-            // Key hints
-            HStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    legendItem(key: "↵", label: "Dán")
+                    legendItem(key: "1–9", label: "Nhanh")
+                    legendItem(key: "⌥P", label: "Ghim")
+                    legendItem(key: "⌥⌫", label: "Xóa")
+                }
                 legendItem(key: "↵", label: "Dán")
-                legendItem(key: "1–9", label: "Nhanh")
-                legendItem(key: "⌥P", label: "Ghim")
-                legendItem(key: "⌥⌫", label: "Xóa")
-                legendItem(key: "⎋", label: "Đóng")
             }
 
             Spacer()
 
             // Count & Clear button
             HStack(spacing: 7) {
-                Text("\(manager.filteredItems.count) mục")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-
                 Button {
-                    manager.clearAllHistory()
+                    manager.requestClearAllUnpinned()
                 } label: {
-                    Text("Xóa hết")
-                        .font(.system(size: 9.5, weight: .bold))
+                    Label(manager.pendingClearAllConfirm ? "Xác nhận xóa" : "Xóa lịch sử", systemImage: "trash")
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.red.opacity(0.85))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2.5)
                         .background(Capsule().fill(Color.red.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
+                .disabled(manager.items.isEmpty)
                 .help("Xóa toàn bộ mục chưa ghim")
             }
         }
@@ -512,7 +504,7 @@ public struct ClipboardOverlayView: View {
     private func legendItem(key: String, label: String) -> some View {
         HStack(spacing: 3) {
             Text(key)
-                .font(.system(size: 9.5, weight: .bold, design: .monospaced))
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 4.5)
                 .padding(.vertical, 2)
                 .background(
@@ -524,7 +516,7 @@ public struct ClipboardOverlayView: View {
                         .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
                 )
             Text(label)
-                .font(.system(size: 9.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }
     }

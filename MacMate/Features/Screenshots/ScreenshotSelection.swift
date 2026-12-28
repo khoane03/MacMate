@@ -83,15 +83,15 @@ private final class ScreenshotSelectionView: NSView {
         if let selection {
             NSColor.white.setStroke()
             NSBezierPath(rect: selection).stroke()
-            return
         }
 
         let instructions = NSAttributedString(
-            string: "Kéo để chọn vùng chụp · Esc để hủy",
+            string: selection.map { "\(Int($0.width)) × \(Int($0.height)) pt  ·  Thả để chụp  ·  Esc để hủy" }
+                ?? "Kéo để chọn vùng chụp  ·  Esc để hủy",
             attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .medium), .foregroundColor: NSColor.white]
         )
         let size = instructions.size()
-        let location = CGPoint(x: bounds.midX - size.width / 2, y: 36)
+        let location = CGPoint(x: bounds.midX - size.width / 2, y: selection.map { $0.minY > 64 ? $0.minY - 42 : min(bounds.maxY - 44, $0.maxY + 14) } ?? 36)
         NSColor.black.withAlphaComponent(0.74).setFill()
         let label = CGRect(origin: location, size: size).insetBy(dx: -12, dy: -8)
         NSBezierPath(roundedRect: label, xRadius: 8, yRadius: 8).fill()

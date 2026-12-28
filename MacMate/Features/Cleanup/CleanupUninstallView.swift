@@ -3,6 +3,7 @@ import SwiftUI
 struct CleanupUninstallView: View {
     @ObservedObject var model: CleanupModel
     @State private var query = ""
+    @State private var resetPrivacyPermissions = false
 
     private var visibleApps: [CleanupApp] {
         let apps = model.appList?.apps ?? []
@@ -12,18 +13,28 @@ struct CleanupUninstallView: View {
     }
 
     var body: some View {
-        if let app = model.currentApp {
-            detail(app)
-        } else {
-            appList
+        Group {
+            if let app = model.currentApp {
+                detail(app)
+            } else {
+                appList
+            }
         }
+        .onChange(of: model.appID) { resetPrivacyPermissions = false }
     }
 
     private var appList: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                TextField("Tìm theo tên ứng dụng", text: $query)
-                    .textFieldStyle(.roundedBorder)
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Tìm tên hoặc mã ứng dụng", text: $query).textFieldStyle(.plain)
+                    if !query.isEmpty {
+                        Button("Xóa tìm kiếm", systemImage: "xmark.circle.fill") { query = "" }
+                            .labelStyle(.iconOnly).buttonStyle(.plain)
+                    }
+                }
+                .macMateCard(padding: 9)
                 Button {
                     model.scan()
                 } label: {
@@ -44,7 +55,7 @@ struct CleanupUninstallView: View {
                             .controlSize(.small)
                             .padding(8)
                     } else if visibleApps.isEmpty {
-                        Text(query.isEmpty ? "Không tìm thấy ứng dụng có thể gỡ." : "Không có ứng dụng khớp tìm kiếm.")
+                        Label(query.isEmpty ? "Không tìm thấy ứng dụng có thể gỡ." : "Không có ứng dụng khớp tìm kiếm.", systemImage: "magnifyingglass")
                             .foregroundStyle(.secondary)
                             .padding(8)
                     }
@@ -84,8 +95,8 @@ struct CleanupUninstallView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
-                        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 8))
+                        .buttonStyle(MateHoverStyle())
+                        .background(Color(nsColor: .controlBackgroundColor).opacity(0.75), in: RoundedRectangle(cornerRadius: 9))
                         .disabled(model.busy)
                         .help(app.url.path)
                     }
@@ -131,9 +142,19 @@ struct CleanupUninstallView: View {
                     .macMateCard()
 
                     if let error = model.error {
-                        note(error)
+                        MateNotice(message: error, icon: "exclamationmark.circle.fill", tint: .red)
                     } else if let plan = model.plan {
-                        associatedData(plan, app: app)
+                        if !app.needsFinderForPurge { associatedData(plan, app: app) }
+                        if plan.canResetPrivacyPermissions {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Toggle("Đặt lại quyền riêng tư", isOn: $resetPrivacyPermissions)
+                                    .toggleStyle(.checkbox)
+                                    .disabled(model.confirming)
+                                note("Xóa các quyết định cấp quyền macOS đã lưu cho ứng dụng trong tài khoản này.")
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .macMateCard()
+                        }
                     } else if model.busy {
                         ProgressView("Đang tìm dữ liệu đi kèm…").controlSize(.small)
                     }
@@ -151,7 +172,7 @@ struct CleanupUninstallView: View {
         return VStack(alignment: .leading, spacing: 8) {
             Text("Dữ liệu đi kèm").font(.system(size: 13, weight: .semibold))
             if data.isEmpty {
-                note("Không tìm thấy dữ liệu đi kèm có thể chuyển.")
+                note("Không tìm thấy dữ liệu đi kèm có thể xóa.")
             } else {
                 ForEach(data) { item in
                     let includedByParent = model.selected.contains { item.url.path.hasPrefix($0.path + "/") }
@@ -193,26 +214,36 @@ struct CleanupUninstallView: View {
     private func actionBar(for app: CleanupApp) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if app.needsFinderForPurge {
-                note("Ứng dụng thuộc sở hữu quản trị viên. Sau khi chuyển, hãy dùng Finder để xóa vĩnh viễn.")
+                note("Ứng dụng thuộc sở hữu quản trị viên. Dùng ⌥⌘⌫ trong Finder để xóa vĩnh viễn.")
             }
             if model.confirming {
-                note("Chuyển ứng dụng và dữ liệu đã chọn vào Thùng rác?")
+                MateNotice(message: app.needsFinderForPurge
+                     ? (resetPrivacyPermissions ? "Đặt lại quyền riêng tư rồi hiện ứng dụng trong Finder?" : "Hiện ứng dụng trong Finder?")
+                     : (resetPrivacyPermissions
+                        ? "Đặt lại quyền riêng tư và xóa vĩnh viễn các mục đã chọn?"
+                        : "Xóa vĩnh viễn các mục đã chọn?"), icon: "exclamationmark.triangle.fill", tint: .orange)
             }
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Đã chọn · \(model.selected.count) mục").font(.caption).foregroundStyle(.secondary)
-                    Text(model.selectionSize).fontWeight(.semibold).monospacedDigit()
-                        .help("Tổng kích thước các tệp đã chọn")
+                if !app.needsFinderForPurge {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Đã chọn · \(model.selected.count) mục").font(.caption).foregroundStyle(.secondary)
+                        Text(model.selectionSize).fontWeight(.semibold).monospacedDigit()
+                            .help("Tổng kích thước các tệp đã chọn")
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
                 Spacer()
                 if model.confirming {
                     Button("Hủy") { model.cancelConfirmation() }
                         .keyboardShortcut(.cancelAction)
-                    Button("Xác nhận chuyển") { model.apply() }
+                    Button(app.needsFinderForPurge ? "Mở Finder" : "Xác nhận xóa") {
+                        model.apply(resetPrivacyPermissions: resetPrivacyPermissions)
+                    }
                         .buttonStyle(.borderedProminent)
+                        .tint(app.needsFinderForPurge ? .accentColor : .red)
                 } else {
-                    Button("Chuyển vào Thùng rác…") { model.askForConfirmation() }
+                    Button(app.needsFinderForPurge ? "Gỡ trong Finder…" : "Xóa vĩnh viễn…", systemImage: app.needsFinderForPurge ? "folder" : "trash") { model.askForConfirmation() }
+                        .tint(app.needsFinderForPurge ? .accentColor : .red)
                         .buttonStyle(.borderedProminent)
                 }
             }

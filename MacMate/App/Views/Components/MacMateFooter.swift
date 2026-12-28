@@ -23,7 +23,8 @@ struct MacMateFooter: View {
                 Button {
                     Task { await checkForUpdates() }
                 } label: {
-                    icon("Kiểm tra cập nhật", systemImage: "arrow.clockwise")
+                    Label("Kiểm tra cập nhật", systemImage: "arrow.clockwise")
+                        .padding(6)
                 }
                 .help("Kiểm tra cập nhật")
                 .disabled(status == .checking)
@@ -35,19 +36,19 @@ struct MacMateFooter: View {
                         .monospacedDigit()
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(MateHoverStyle())
 
             switch status {
             case .idle:
                 EmptyView()
             case .checking:
-                Text("Đang kiểm tra GitHub Releases…").foregroundStyle(.secondary)
+                Label("Đang kiểm tra cập nhật…", systemImage: "clock")
             case .current:
-                Text("Bạn đang dùng bản mới nhất.").foregroundStyle(.secondary)
+                MateNotice(message: "Bạn đang dùng bản mới nhất.", icon: "checkmark.circle.fill", tint: .green)
             case .available(let release):
-                Link("Có bản \(release.tag) trên GitHub ↗", destination: release.url)
+                Link("Có bản \(release.tag) trên GitHub ↗", destination: release.url).lineLimit(2)
             case .failed:
-                Text("Không kiểm tra được bản cập nhật. Hãy thử lại.").foregroundStyle(.secondary)
+                MateNotice(message: "Không kiểm tra được bản cập nhật. Hãy thử lại.", icon: "exclamationmark.triangle.fill", tint: .orange)
             }
         }
         .font(.system(size: 11))

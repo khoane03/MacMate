@@ -35,24 +35,33 @@ public struct KeyRecorderView: View {
                     message = nil
                     isRecording = false
                 }
-                .frame(width: 104, height: 24)
+                .frame(width: 116, height: 24)
                 .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.accentColor.opacity(0.5)))
                 .accessibilityLabel("Đang ghi phím tắt. Nhấn Escape để hủy.")
             } else {
-                Button(ShortcutKeyLabel.text(for: binding)) {
+                Button {
                     message = nil
                     isRecording = true
+                } label: {
+                    HStack {
+                        Image(systemName: "pencil").foregroundStyle(.secondary)
+                        Text(ShortcutKeyLabel.text(for: binding))
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                    .frame(maxWidth: .infinity, minHeight: 27)
+                    .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 7))
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(.primary.opacity(0.12)))
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .frame(width: 104)
+                .buttonStyle(MateHoverStyle())
+                .frame(width: 116)
             }
             if let message {
-                Text(message)
+                Label(message, systemImage: "exclamationmark.circle")
                     .font(.caption2)
                     .foregroundStyle(.red)
-                    .frame(width: 104, alignment: .trailing)
+                    .frame(width: 116, alignment: .trailing)
                     .multilineTextAlignment(.trailing)
             }
         }
