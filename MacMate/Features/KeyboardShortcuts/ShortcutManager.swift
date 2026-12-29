@@ -14,7 +14,6 @@ public enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
     case movePreviousDisplay
     case screenshotDisplay
     case screenshotRegion
-    case toggleVietnameseInput
 
     public var id: String { rawValue }
 
@@ -31,7 +30,6 @@ public enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .movePreviousDisplay: return "arrow.left.square"
         case .screenshotDisplay: return "display"
         case .screenshotRegion: return "viewfinder"
-        case .toggleVietnameseInput: return "globe"
         }
     }
 
@@ -48,7 +46,6 @@ public enum ShortcutAction: String, CaseIterable, Codable, Identifiable {
         case .movePreviousDisplay: return "Sang màn hình trước"
         case .screenshotDisplay: return "Chụp toàn màn hình"
         case .screenshotRegion: return "Chụp vùng chọn"
-        case .toggleVietnameseInput: return "Chuyển Việt/Anh"
         }
     }
 }
@@ -186,8 +183,7 @@ public final class ShortcutManager: ObservableObject {
         .moveNextDisplay: ShortcutBinding(keyCode: 124, modifierFlags: CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskCommand.rawValue),
         .movePreviousDisplay: ShortcutBinding(keyCode: 123, modifierFlags: CGEventFlags.maskAlternate.rawValue | CGEventFlags.maskCommand.rawValue),
         .screenshotDisplay: ShortcutBinding(keyCode: 20, modifierFlags: CGEventFlags.maskControl.rawValue | CGEventFlags.maskShift.rawValue, isEnabled: false),
-        .screenshotRegion: ShortcutBinding(keyCode: 21, modifierFlags: CGEventFlags.maskControl.rawValue | CGEventFlags.maskShift.rawValue, isEnabled: false),
-        .toggleVietnameseInput: ShortcutBinding(keyCode: 49, modifierFlags: CGEventFlags.maskControl.rawValue | CGEventFlags.maskShift.rawValue, isEnabled: false)
+        .screenshotRegion: ShortcutBinding(keyCode: 21, modifierFlags: CGEventFlags.maskControl.rawValue | CGEventFlags.maskShift.rawValue, isEnabled: false)
     ]
 }
 

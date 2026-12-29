@@ -137,10 +137,6 @@ private func eventTapCallback(
             return nil
         }
         shortcutAction = ShortcutRegistry.action(keyCode: keyCode, flags: event.flags)
-        if shortcutAction == .toggleVietnameseInput,
-           MainActor.assumeIsolated({ VietnameseInput.shared.toggleFromKeyboard(event) }) {
-            return nil
-        }
         if shortcutAction == .screenshotDisplay || shortcutAction == .screenshotRegion {
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                 let pointer = NSEvent.mouseLocation
@@ -210,7 +206,7 @@ private func eventTapCallback(
                 case .movePreviousDisplay:
                     DispatchQueue.main.async { WindowSnapManager.shared.moveActiveWindowToDisplay(isNext: false) }
                     return nil
-                case .altTabNext, .altTabPrevious, .clipboardHUD, .screenshotDisplay, .screenshotRegion, .toggleVietnameseInput:
+                case .altTabNext, .altTabPrevious, .clipboardHUD, .screenshotDisplay, .screenshotRegion:
                     break
                 }
             }

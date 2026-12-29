@@ -11,7 +11,6 @@ public enum MainTab: String, CaseIterable, Identifiable {
     case clipboard = "Clipboard"
     case mouse = "Chuột"
     case screenshot = "Chụp ảnh"
-    case vietnameseInput = "Bộ gõ"
     case cleanup = "Dọn dẹp"
     case configuration = "Cấu hình"
 
@@ -25,7 +24,6 @@ public enum MainTab: String, CaseIterable, Identifiable {
         case .clipboard: return "doc.on.clipboard.fill"
         case .mouse: return "computermouse.fill"
         case .screenshot: return "camera.viewfinder"
-        case .vietnameseInput: return "keyboard"
         case .cleanup: return "trash"
         case .configuration: return "gearshape"
         }
@@ -85,8 +83,7 @@ public struct MainView: View {
                 snapManager: snapManager,
                 windowManager: windowManager,
                 clipboardManager: clipboardManager,
-                cleanup: cleanup,
-                openConfiguration: { navigation.selectedTab = .configuration }
+                cleanup: cleanup
             )
             .id(selectedTab)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

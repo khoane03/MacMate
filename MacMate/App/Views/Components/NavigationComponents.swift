@@ -2,12 +2,10 @@ import SwiftUI
 
 struct MacMateHeader: View {
     @ObservedObject var metrics: SystemMetrics
-    @ObservedObject private var input = VietnameseInput.shared
     let showingConfiguration: Bool
     let toggleConfiguration: () -> Void
 
     var body: some View {
-        let indicator = input.indicator
         HStack(spacing: 10) {
             ZStack {
                 RoundedRectangle(cornerRadius: 11)
@@ -22,18 +20,8 @@ struct MacMateHeader: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text("MacMate")
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                    Text(indicator.label)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(.primary.opacity(0.07), in: Capsule())
-                        .help(indicator.help)
-                        .accessibilityLabel(indicator.help)
-                }
+                Text("MacMate")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
                 HStack(spacing: 7) {
                     Label("CPU \(formatted(metrics.snapshot.cpu, unit: "%"))", systemImage: "cpu")
                         .help("Mức sử dụng CPU toàn máy")

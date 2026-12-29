@@ -44,13 +44,13 @@ private struct PermissionsCard: View {
     var body: some View {
         SettingsCard(
             title: "Quyền macOS",
-            subtitle: "Cấp quyền cho bộ gõ, phím tắt, chụp màn hình và quét Thùng rác.",
+            subtitle: "Cấp quyền cho phím tắt, chụp màn hình và quét Thùng rác.",
             icon: "lock.shield",
             tint: .orange,
             inlineControl: false
         ) {
             VStack(spacing: 8) {
-                permissionRow("Trợ năng", detail: "Bộ gõ và phím tắt", granted: keyInterceptor.hasAccessibility) {
+                permissionRow("Trợ năng", detail: "Phím tắt, quản lý cửa sổ và thao tác chuột", granted: keyInterceptor.hasAccessibility) {
                     keyInterceptor.requestAccessibility()
                 }
                 permissionRow("Ghi màn hình", granted: screenRecordingGranted) {

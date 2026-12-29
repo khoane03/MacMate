@@ -6,7 +6,6 @@ struct ShortcutsTabView: View {
     let windowManager: WindowManager
     let clipboardManager: ClipboardManager
     let cleanup: CleanupModel
-    let openConfiguration: () -> Void
 
     var body: some View {
         if selectedTab == .cleanup {
@@ -30,8 +29,6 @@ struct ShortcutsTabView: View {
                     MouseChordCard()
                 case .screenshot:
                     ScreenshotSettingsCard()
-                case .vietnameseInput:
-                    VietnameseInputSettings(openConfiguration: openConfiguration)
                 case .cleanup:
                     EmptyView()
                 case .configuration:
